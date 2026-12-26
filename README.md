@@ -12,7 +12,7 @@ All editing, validation, previewing, and file generation run locally in the brow
 
 - **No backend, no accounts, no API keys, no LLMs, no analytics, and no external fonts.**
 - All JavaScript, CSS, and font files are bundled statically with the app.
-- **Import existing CV (100% local)**: Upload one `.pdf`, `.docx`, or `.txt` file (up to **10 MB**) or use **Paste CV text**. PDF.js and JSZip are loaded on demand in the browser; raw uploads and extracted text are temporary and discarded when the review dialog closes.
+- **Import existing CV (100% local)**: Upload one `.pdf`, `.docx`, `.md`, `.markdown`, or `.txt` file (up to **10 MB**) or use **Paste CV text**. PDF.js and JSZip are loaded on demand in the browser; raw uploads and extracted text are temporary and discarded when the review dialog closes.
 - Drafts are saved to `localStorage` **only** when you explicitly click **Save Draft**.
 - Student input is never placed in URLs, sent over the network, logged to the console, or written to CI artifacts.
 
@@ -22,7 +22,7 @@ All editing, validation, previewing, and file generation run locally in the brow
 
 Download the `skills/review-student-cv` folder from this repository and ZIP the folder with its name intact. In a ChatGPT workspace with skill uploads enabled, use **Plugins → Skills → Add → Upload from your computer**. In Claude, use **Customize → Skills → Create skill → Upload a skill**.
 
-To bring the revision into the builder, open **Import existing CV → Paste CV text**, paste the contents of `cv-revised.md`, and review the extracted fields before applying them.
+To bring the revision into the builder, open **Import existing CV** and upload `cv-revised.md` or paste its contents under **Paste CV text**. Review the extracted fields before applying them.
 
 ## Local Setup
 
