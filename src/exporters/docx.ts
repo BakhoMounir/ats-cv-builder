@@ -12,24 +12,26 @@ import {
 } from 'docx';
 import type { NormalizedCV } from '../model/types';
 
-const FONT_FAMILY = 'Arial';
-const COLOR_TEXT = '1A1A1A';
-const COLOR_MUTED = '474747';
-const COLOR_LINK = '144785';
-const COLOR_RULE = '333333';
+const FONT_FAMILY = 'Calibri';
+const COLOR_HEADING_INK = '102433';
+const COLOR_TEXT = '1F2937';
+const COLOR_MUTED = '526473';
+const COLOR_ACCENT = '0F6E66';
+const COLOR_LINK = '0F6E66';
+const COLOR_RULE = 'A8C9C6';
 
-// A4 portrait: 210mm x 297mm, margins 16mm L/R -> 178mm content width
+// A4 portrait: 210mm x 297mm, margins 15mm L/R -> 180mm content width
 const PAGE_WIDTH_TWIP = convertMillimetersToTwip(210);
 const PAGE_HEIGHT_TWIP = convertMillimetersToTwip(297);
-const MARGIN_X_TWIP = convertMillimetersToTwip(16);
-const MARGIN_Y_TWIP = convertMillimetersToTwip(15);
-const CONTENT_WIDTH_TWIP = convertMillimetersToTwip(178);
+const MARGIN_X_TWIP = convertMillimetersToTwip(15);
+const MARGIN_Y_TWIP = convertMillimetersToTwip(14);
+const CONTENT_WIDTH_TWIP = convertMillimetersToTwip(180);
 
 function makeSectionHeading(title: string): Paragraph {
   return new Paragraph({
     heading: HeadingLevel.HEADING_2,
     keepNext: true,
-    spacing: { before: 180, after: 80 },
+    spacing: { before: 190, after: 85 },
     border: {
       bottom: {
         color: COLOR_RULE,
@@ -43,8 +45,8 @@ function makeSectionHeading(title: string): Paragraph {
         text: title.toUpperCase(),
         bold: true,
         font: FONT_FAMILY,
-        size: 21, // 10.5pt
-        color: COLOR_TEXT,
+        size: 20, // 10pt
+        color: COLOR_ACCENT,
       }),
     ],
   });
@@ -59,7 +61,7 @@ function makeEntryHeader(titlePart: string, orgPart: string, datePart: string): 
         bold: true,
         font: FONT_FAMILY,
         size: 20, // 10pt
-        color: COLOR_TEXT,
+        color: COLOR_HEADING_INK,
       }),
     );
   }
@@ -87,9 +89,8 @@ function makeEntryHeader(titlePart: string, orgPart: string, datePart: string): 
     children.push(
       new TextRun({
         text: `\t${datePart}`,
-        italics: true,
         font: FONT_FAMILY,
-        size: 19,
+        size: 18.5,
         color: COLOR_MUTED,
       }),
     );
@@ -195,20 +196,20 @@ function makeBulletParagraph(text: string): Paragraph {
 export function buildDocxDocument(cv: NormalizedCV): Document {
   const children: Paragraph[] = [];
 
-  // 1. Contact Header (Centered, in main document body — no header/footer or tables)
+  // 1. Contact Header (Left-aligned modern style, in main document body — no header/footer or tables)
   if (cv.contact.fullName) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 40 },
+        alignment: AlignmentType.LEFT,
+        spacing: { before: 0, after: 45 },
         children: [
           new TextRun({
             text: cv.contact.fullName,
             bold: true,
             font: FONT_FAMILY,
-            size: 36, // 18pt
-            color: COLOR_TEXT,
+            size: 40, // 20pt
+            color: COLOR_HEADING_INK,
           }),
         ],
       }),
@@ -218,15 +219,15 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
   if (cv.contact.targetRole) {
     children.push(
       new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 40 },
+        alignment: AlignmentType.LEFT,
+        spacing: { before: 0, after: 45 },
         children: [
           new TextRun({
             text: cv.contact.targetRole,
             bold: true,
             font: FONT_FAMILY,
             size: 22, // 11pt
-            color: COLOR_MUTED,
+            color: COLOR_ACCENT,
           }),
         ],
       }),
@@ -241,14 +242,14 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
   if (contactDetails.length > 0) {
     children.push(
       new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 30 },
+        alignment: AlignmentType.LEFT,
+        spacing: { before: 0, after: 35 },
         children: [
           new TextRun({
             text: contactDetails.join(' | '),
             font: FONT_FAMILY,
             size: 18.5,
-            color: COLOR_MUTED,
+            color: COLOR_TEXT,
           }),
         ],
       }),
@@ -285,7 +286,6 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
               font: FONT_FAMILY,
               size: 18.5,
               color: COLOR_LINK,
-              underline: {},
             }),
           ],
         }),
@@ -293,8 +293,8 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     });
     children.push(
       new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 80 },
+        alignment: AlignmentType.LEFT,
+        spacing: { before: 0, after: 90 },
         children: linkRuns,
       }),
     );

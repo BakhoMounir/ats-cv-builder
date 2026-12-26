@@ -73,23 +73,25 @@ export class PdfGlyphError extends Error {
 // A4 portrait dimensions in PDF points (210mm x 297mm)
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
-const MARGIN_X = 44;
-const MARGIN_TOP = 40;
-const MARGIN_BOTTOM = 42;
+const MARGIN_X = 42;
+const MARGIN_TOP = 38;
+const MARGIN_BOTTOM = 40;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
-const COLOR_TEXT = rgb(0.1, 0.1, 0.1);
-const COLOR_MUTED = rgb(0.28, 0.28, 0.28);
-const COLOR_RULE = rgb(0.2, 0.2, 0.2);
-const COLOR_LINK = rgb(0.08, 0.28, 0.52);
+const COLOR_HEADING_INK = rgb(0.063, 0.141, 0.2); // #102433 deep navy-slate
+const COLOR_TEXT = rgb(0.122, 0.161, 0.216); // #1F2937 crisp dark slate
+const COLOR_MUTED = rgb(0.322, 0.392, 0.451); // #526473 muted slate for dates/meta
+const COLOR_ACCENT = rgb(0.059, 0.431, 0.4); // #0F6E66 deep teal accent
+const COLOR_RULE = rgb(0.659, 0.788, 0.776); // #A8C9C6 soft teal-slate rule
+const COLOR_LINK = COLOR_ACCENT;
 
-const NAME_SIZE = 18;
-const ROLE_SIZE = 11;
+const NAME_SIZE = 20.5;
+const ROLE_SIZE = 10.6;
 const CONTACT_SIZE = 9.2;
-const HEADING_SIZE = 10.5;
-const BODY_SIZE = 9.8;
-const LINE_HEIGHT_BODY = 13.6;
-const LINE_HEIGHT_CONTACT = 12.6;
+const HEADING_SIZE = 9.8;
+const BODY_SIZE = 9.6;
+const LINE_HEIGHT_BODY = 13.4;
+const LINE_HEIGHT_CONTACT = 12.8;
 const BULLET_INDENT = 12;
 
 let cachedBrowserFonts: PdfFontBytes | null = null;
@@ -290,7 +292,6 @@ export async function generatePdf(
 
   const regular = await doc.embedFont(fontsBytes.regular, { subset: true });
   const bold = await doc.embedFont(fontsBytes.bold, { subset: true });
-  const italic = await doc.embedFont(fontsBytes.italic, { subset: true });
 
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let currentPageNumber = 1;
@@ -314,7 +315,7 @@ export async function generatePdf(
     }
   };
 
-  const drawCenteredLines = (
+  const drawHeaderLines = (
     text: string,
     font: PDFFont,
     size: number,
@@ -324,9 +325,7 @@ export async function generatePdf(
     const lines = wrapText(text, font, size, CONTENT_WIDTH);
     for (const line of lines) {
       ensureSpace(lineHeight);
-      const width = font.widthOfTextAtSize(line, size);
-      const x = MARGIN_X + Math.max(0, (CONTENT_WIDTH - width) / 2);
-      page.drawText(line, { x, y, size, font, color });
+      page.drawText(line, { x: MARGIN_X, y, size, font, color });
       y -= lineHeight;
     }
   };
@@ -427,11 +426,7 @@ export async function generatePdf(
 
     for (const row of rows) {
       ensureSpace(LINE_HEIGHT_CONTACT);
-      const rowWidth = row.reduce(
-        (sum, seg) => sum + regular.widthOfTextAtSize(seg.text, CONTACT_SIZE),
-        0,
-      );
-      let x = MARGIN_X + Math.max(0, (CONTENT_WIDTH - rowWidth) / 2);
+      let x = MARGIN_X;
       for (const seg of row) {
         const w = regular.widthOfTextAtSize(seg.text, CONTACT_SIZE);
         const color = seg.kind === 'url' ? COLOR_LINK : COLOR_MUTED;
@@ -448,23 +443,27 @@ export async function generatePdf(
   const drawSectionHeading = (title: string) => {
     // Keep heading together with at least the start of the first entry
     ensureSpace(54);
-    y -= 6;
+    y -= 7;
     const upper = title.toUpperCase();
     page.drawText(upper, {
       x: MARGIN_X,
       y,
       size: HEADING_SIZE,
       font: bold,
-      color: COLOR_TEXT,
+      color: COLOR_ACCENT,
     });
-    y -= 4;
-    page.drawLine({
-      start: { x: MARGIN_X, y },
-      end: { x: PAGE_WIDTH - MARGIN_X, y },
-      thickness: 0.75,
-      color: COLOR_RULE,
-    });
-    y -= 13;
+    const headingW = bold.widthOfTextAtSize(upper, HEADING_SIZE);
+    const ruleStartX = MARGIN_X + headingW + 8;
+    if (ruleStartX < PAGE_WIDTH - MARGIN_X) {
+      const ruleY = y + HEADING_SIZE * 0.34;
+      page.drawLine({
+        start: { x: ruleStartX, y: ruleY },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+        thickness: 0.7,
+        color: COLOR_RULE,
+      });
+    }
+    y -= 14;
   };
 
   /**
@@ -487,13 +486,13 @@ export async function generatePdf(
     const sepOrgW = sepOrg ? regular.widthOfTextAtSize(sepOrg, BODY_SIZE) : 0;
     const orgW = orgPart ? regular.widthOfTextAtSize(orgPart, BODY_SIZE) : 0;
     const sepDateW = sepDate ? regular.widthOfTextAtSize(sepDate, BODY_SIZE) : 0;
-    const dateW = datePart ? italic.widthOfTextAtSize(datePart, BODY_SIZE) : 0;
+    const dateW = datePart ? regular.widthOfTextAtSize(datePart, BODY_SIZE) : 0;
     const totalW = titleW + sepOrgW + orgW + sepDateW + dateW;
 
     if (totalW <= CONTENT_WIDTH) {
       let x = MARGIN_X;
       if (titlePart) {
-        page.drawText(titlePart, { x, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+        page.drawText(titlePart, { x, y, size: BODY_SIZE, font: bold, color: COLOR_HEADING_INK });
         x += titleW;
       }
       if (sepOrg) {
@@ -509,7 +508,7 @@ export async function generatePdf(
         x += sepDateW;
       }
       if (datePart) {
-        page.drawText(datePart, { x, y, size: BODY_SIZE, font: italic, color: COLOR_MUTED });
+        page.drawText(datePart, { x, y, size: BODY_SIZE, font: regular, color: COLOR_MUTED });
       }
       y -= LINE_HEIGHT_BODY;
       return;
@@ -520,14 +519,14 @@ export async function generatePdf(
     const leftLines = wrapText(combinedLeft, bold, BODY_SIZE, CONTENT_WIDTH);
     for (const line of leftLines) {
       ensureSpace(LINE_HEIGHT_BODY);
-      page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+      page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_HEADING_INK });
       y -= LINE_HEIGHT_BODY;
     }
     if (datePart) {
-      const dateLines = wrapText(datePart, italic, BODY_SIZE, CONTENT_WIDTH);
+      const dateLines = wrapText(datePart, regular, BODY_SIZE, CONTENT_WIDTH);
       for (const line of dateLines) {
         ensureSpace(LINE_HEIGHT_BODY);
-        page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: italic, color: COLOR_MUTED });
+        page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: regular, color: COLOR_MUTED });
         y -= LINE_HEIGHT_BODY;
       }
     }
@@ -675,7 +674,7 @@ export async function generatePdf(
         started = true;
       }
       if (idx === 0) {
-        page.drawText('•', { x: MARGIN_X + 2, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+        page.drawText('•', { x: MARGIN_X + 2, y, size: BODY_SIZE, font: bold, color: COLOR_ACCENT });
       }
       drawJustifiedLine(
         line,
@@ -691,21 +690,21 @@ export async function generatePdf(
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
-  // 1. Contact Header (Centered)
+  // 1. Contact Header (Left-aligned modern style matching reference)
   if (cv.contact.fullName) {
-    drawCenteredLines(cv.contact.fullName, bold, NAME_SIZE, 22, COLOR_TEXT);
+    drawHeaderLines(cv.contact.fullName, bold, NAME_SIZE, 23, COLOR_HEADING_INK);
   }
   if (cv.contact.targetRole) {
-    drawCenteredLines(cv.contact.targetRole, bold, ROLE_SIZE, 15, COLOR_MUTED);
+    drawHeaderLines(cv.contact.targetRole, bold, ROLE_SIZE, 14.5, COLOR_ACCENT);
   }
   const contactLine = [cv.contact.location, cv.contact.email, cv.contact.phone]
     .filter(Boolean)
     .join(' | ');
   if (contactLine) {
-    drawCenteredLines(contactLine, regular, CONTACT_SIZE, LINE_HEIGHT_CONTACT, COLOR_MUTED);
+    drawHeaderLines(contactLine, regular, CONTACT_SIZE, LINE_HEIGHT_CONTACT, COLOR_TEXT);
   }
   drawCenteredContactLinks();
-  y -= 4;
+  y -= 5;
 
   // 2. Career Objective
   if (cv.objective) {
