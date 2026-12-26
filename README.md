@@ -12,6 +12,7 @@ All editing, validation, previewing, and file generation run locally in the brow
 
 - **No backend, no accounts, no API keys, no LLMs, no analytics, and no external fonts.**
 - All JavaScript, CSS, and font files are bundled statically with the app.
+- **Import existing CV (100% local)**: Upload one `.pdf`, `.docx`, or `.txt` file (up to **10 MB**) or use **Paste CV text**. PDF.js and JSZip are loaded on demand in the browser; raw uploads and extracted text are temporary and discarded when the review dialog closes.
 - Drafts are saved to `localStorage` **only** when you explicitly click **Save Draft**.
 - Student input is never placed in URLs, sent over the network, logged to the console, or written to CI artifacts.
 

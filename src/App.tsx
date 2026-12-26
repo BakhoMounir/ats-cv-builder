@@ -3,6 +3,7 @@ import sutechLogoUrl from './assets/sutech-logo.png';
 import { CareerObjectiveSection } from './components/CareerObjectiveSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CvPreview } from './components/CvPreview';
+import { ImportCvModal } from './components/ImportCvModal';
 import {
   CertificatesSection,
   ContactSection,
@@ -60,6 +61,7 @@ export function App() {
   );
   const [mobileView, setMobileView] = useState<MobileView>('edit');
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfPageError, setPdfPageError] = useState<string | null>(null);
@@ -303,6 +305,13 @@ export function App() {
             <button type="button" className="btn btn-teal" onClick={handleRequestLoadExample}>
               Load Example
             </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setImportModalOpen(true)}
+            >
+              Import existing CV
+            </button>
           </div>
           <button type="button" className="btn btn-secondary" onClick={handleSaveDraft}>
             Save Draft
@@ -466,6 +475,19 @@ export function App() {
           />
         </aside>
       </main>
+
+      <ImportCvModal
+        open={importModalOpen}
+        existingDraft={draft}
+        onClose={() => setImportModalOpen(false)}
+        onApply={(nextDraft, summary) => {
+          setDraft(nextDraft);
+          setHasAttemptedExport(false);
+          setImportModalOpen(false);
+          setStatusTone('success');
+          setStatusMessage(summary);
+        }}
+      />
 
       <ConfirmDialog
         open={pendingConfirm !== null}

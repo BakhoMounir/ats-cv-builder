@@ -1,0 +1,489 @@
+import {
+  ImportExtractionError,
+  MAX_IMPORT_FILE_BYTES,
+  MAX_IMPORT_FILE_LABEL,
+  type ExtractedDocument,
+  type ImportedLine,
+} from './types';
+
+const BULLET_PREFIX_RE = /^(?:[•●▪▫◦‣⁃\-–—*]|\d+[.)])\s+/;
+const URL_IN_TEXT_RE = /https:\/\/[^\s<>)"'\]|]+/gi;
+
+function extractHttpsUrlsFromString(text: string): string[] {
+  const matches = text.match(URL_IN_TEXT_RE) ?? [];
+  return matches.map((u) => u.replace(/[.,;:]+$/, ''));
+}
+
+export function extractFromPlainText(
+  rawText: string,
+  sourceKind: 'txt' | 'paste' = 'paste',
+): ExtractedDocument {
+  const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (!normalized.trim()) {
+    throw new ImportExtractionError(
+      'EMPTY_FILE',
+      sourceKind === 'paste'
+        ? 'Paste your CV text before running extraction.'
+        : 'The selected text file is empty.',
+    );
+  }
+
+  const lines: ImportedLine[] = [];
+  const urlSet = new Set<string>();
+
+  for (const rawLine of normalized.split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      lines.push({ text: '' });
+      continue;
+    }
+    for (const u of extractHttpsUrlsFromString(trimmed)) {
+      urlSet.add(u);
+    }
+    const isBullet = BULLET_PREFIX_RE.test(trimmed);
+    const cleaned = isBullet ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed;
+    lines.push({
+      text: cleaned,
+      isBullet,
+    });
+  }
+
+  return {
+    sourceKind,
+    lines,
+    urls: [...urlSet],
+    warnings: [],
+    ambiguousLayout: false,
+  };
+}
+
+function getElementsByLocalName(parent: Document | Element, localName: string): Element[] {
+  const results: Element[] = [];
+  const walker = parent.getElementsByTagName('*');
+  for (let i = 0; i < walker.length; i += 1) {
+    const el = walker[i];
+    if (el.localName === localName) {
+      results.push(el);
+    }
+  }
+  return results;
+}
+
+function getDirectChildrenByLocalName(parent: Element, localName: string): Element[] {
+  const results: Element[] = [];
+  for (let i = 0; i < parent.childNodes.length; i += 1) {
+    const node = parent.childNodes[i];
+    if (node.nodeType === 1) {
+      const el = node as Element;
+      if (el.localName === localName) results.push(el);
+    }
+  }
+  return results;
+}
+
+function getAttrLocal(el: Element, localName: string): string | null {
+  for (let i = 0; i < el.attributes.length; i += 1) {
+    const attr = el.attributes[i];
+    if (attr.localName === localName) return attr.value;
+  }
+  return null;
+}
+
+function extractParagraphText(
+  p: Element,
+  relsMap: Map<string, string>,
+  urlSet: Set<string>,
+): string {
+  const parts: string[] = [];
+
+  const visit = (node: Node) => {
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const local = el.localName;
+
+    if (local === 't') {
+      parts.push(el.textContent ?? '');
+      return;
+    }
+    if (local === 'tab') {
+      parts.push(' | ');
+      return;
+    }
+    if (local === 'br') {
+      parts.push('\n');
+      return;
+    }
+    if (local === 'hyperlink') {
+      const rId = getAttrLocal(el, 'id');
+      const target = rId ? relsMap.get(rId) : undefined;
+      if (target && target.startsWith('https://')) {
+        urlSet.add(target);
+      }
+      for (let i = 0; i < el.childNodes.length; i += 1) {
+        visit(el.childNodes[i]);
+      }
+      return;
+    }
+    for (let i = 0; i < el.childNodes.length; i += 1) {
+      visit(el.childNodes[i]);
+    }
+  };
+
+  for (let i = 0; i < p.childNodes.length; i += 1) {
+    visit(p.childNodes[i]);
+  }
+
+  return parts.join('');
+}
+
+export async function extractFromDocxBytes(bytes: Uint8Array): Promise<ExtractedDocument> {
+  if (bytes.byteLength === 0) {
+    throw new ImportExtractionError('EMPTY_FILE', 'The selected Word file is empty.');
+  }
+
+  const { default: JSZip } = await import('jszip');
+  let zip: InstanceType<typeof JSZip>;
+  try {
+    zip = await JSZip.loadAsync(bytes);
+  } catch {
+    throw new ImportExtractionError(
+      'MALFORMED_FILE',
+      'Could not open this Word (.docx) file. It may be corrupted, password-protected, or not a valid .docx archive.',
+    );
+  }
+
+  const docEntry = zip.file('word/document.xml');
+  if (!docEntry) {
+    throw new ImportExtractionError(
+      'MALFORMED_FILE',
+      'This file is missing word/document.xml and does not appear to be a valid Word (.docx) document.',
+    );
+  }
+
+  const parser = new DOMParser();
+  const relsMap = new Map<string, string>();
+  const relsEntry = zip.file('word/_rels/document.xml.rels');
+  if (relsEntry) {
+    const relsXml = await relsEntry.async('string');
+    const relsDoc = parser.parseFromString(relsXml, 'application/xml');
+    for (const rel of getElementsByLocalName(relsDoc, 'Relationship')) {
+      const id = rel.getAttribute('Id');
+      const target = rel.getAttribute('Target');
+      if (id && target) {
+        relsMap.set(id, target);
+      }
+    }
+  }
+
+  const docXml = await docEntry.async('string');
+  const xmlDoc = parser.parseFromString(docXml, 'application/xml');
+  if (getElementsByLocalName(xmlDoc, 'parsererror').length > 0) {
+    throw new ImportExtractionError(
+      'MALFORMED_FILE',
+      'The Word document XML could not be parsed cleanly.',
+    );
+  }
+
+  const body = getElementsByLocalName(xmlDoc, 'body')[0];
+  if (!body) {
+    throw new ImportExtractionError(
+      'MALFORMED_FILE',
+      'No document body was found inside this Word (.docx) file.',
+    );
+  }
+
+  const lines: ImportedLine[] = [];
+  const urlSet = new Set<string>();
+  const warnings: string[] = [];
+  let ambiguousLayout = false;
+
+  const pushParagraph = (p: Element) => {
+    const pPr = getDirectChildrenByLocalName(p, 'pPr')[0];
+    let isHeading = false;
+    let isBullet = false;
+
+    if (pPr) {
+      const pStyle = getDirectChildrenByLocalName(pPr, 'pStyle')[0];
+      const styleVal = pStyle ? getAttrLocal(pStyle, 'val') ?? '' : '';
+      if (/^(heading|title)/i.test(styleVal)) {
+        isHeading = true;
+      }
+      if (getDirectChildrenByLocalName(pPr, 'numPr').length > 0) {
+        isBullet = true;
+      }
+    }
+
+    const rawText = extractParagraphText(p, relsMap, urlSet);
+    for (const subLine of rawText.split('\n')) {
+      const trimmed = subLine.replace(/\s+/g, ' ').trim();
+      if (!trimmed) continue;
+      for (const u of extractHttpsUrlsFromString(trimmed)) {
+        urlSet.add(u);
+      }
+      const hasBulletChar = BULLET_PREFIX_RE.test(trimmed);
+      const cleaned = hasBulletChar ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed;
+      lines.push({
+        text: cleaned,
+        isHeading,
+        isBullet: isBullet || hasBulletChar,
+      });
+    }
+  };
+
+  for (let i = 0; i < body.childNodes.length; i += 1) {
+    const node = body.childNodes[i];
+    if (node.nodeType !== 1) continue;
+    const el = node as Element;
+    if (el.localName === 'p') {
+      pushParagraph(el);
+    } else if (el.localName === 'tbl') {
+      ambiguousLayout = true;
+      const cellParagraphs = getElementsByLocalName(el, 'p');
+      for (const p of cellParagraphs) {
+        pushParagraph(p);
+      }
+    }
+  }
+
+  if (ambiguousLayout) {
+    warnings.push(
+      'This Word document contains tables. Reading order may be ambiguous—please review each extracted section carefully.',
+    );
+  }
+
+  if (lines.length === 0) {
+    throw new ImportExtractionError(
+      'EMPTY_FILE',
+      'No readable text was found in this Word document.',
+    );
+  }
+
+  return {
+    sourceKind: 'docx',
+    lines,
+    urls: [...urlSet],
+    warnings,
+    ambiguousLayout,
+  };
+}
+
+interface PositionedTextItem {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+let pdfWorkerConfigured = false;
+
+export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedDocument> {
+  if (bytes.byteLength === 0) {
+    throw new ImportExtractionError('EMPTY_FILE', 'The selected PDF file is empty.');
+  }
+
+  const isBrowserWithWorker = typeof window !== 'undefined' && typeof Worker !== 'undefined';
+  const pdfjs = isBrowserWithWorker
+    ? await import('pdfjs-dist')
+    : await import('pdfjs-dist/legacy/build/pdf.mjs');
+
+  if (isBrowserWithWorker && !pdfWorkerConfigured) {
+    const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+    pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default;
+    pdfWorkerConfigured = true;
+  }
+
+  const loadingTask = pdfjs.getDocument({
+    data: bytes.slice(),
+    useWorkerFetch: false,
+    disableFontFace: true,
+    // Disable worker cleanly in non-browser/jsdom test runtimes
+    ...(isBrowserWithWorker ? {} : { useSystemFonts: true }),
+  });
+
+  let pdfDoc: Awaited<typeof loadingTask.promise>;
+  try {
+    pdfDoc = await loadingTask.promise;
+  } catch (err: unknown) {
+    const name = err instanceof Error ? err.name : '';
+    const msg = err instanceof Error ? err.message : '';
+    if (name === 'PasswordException' || /password/i.test(msg)) {
+      throw new ImportExtractionError(
+        'PASSWORD_PROTECTED',
+        'This PDF is password-protected. Remove the password or paste your CV text instead.',
+      );
+    }
+    throw new ImportExtractionError(
+      'MALFORMED_FILE',
+      'Could not parse this PDF file. It may be corrupted or not a valid PDF document.',
+    );
+  }
+
+  const lines: ImportedLine[] = [];
+  const urlSet = new Set<string>();
+  const warnings: string[] = [];
+  let totalNonSpaceChars = 0;
+  let wideGapLineCount = 0;
+  let totalMultiItemLines = 0;
+
+  try {
+    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum += 1) {
+      const page = await pdfDoc.getPage(pageNum);
+      const textContent = await page.getTextContent();
+
+      // Extract clickable HTTPS link annotations from the page
+      try {
+        const annotations = await page.getAnnotations();
+        for (const annot of annotations) {
+          const maybeUrl = (annot as { url?: unknown }).url;
+          if (typeof maybeUrl === 'string' && maybeUrl.startsWith('https://')) {
+            urlSet.add(maybeUrl.trim());
+          }
+        }
+      } catch {
+        // Ignore annotation extraction errors on unusual PDFs
+      }
+
+      const items: PositionedTextItem[] = [];
+      for (const raw of textContent.items) {
+        if (!('str' in raw)) continue;
+        const text = raw.str;
+        if (!text || !text.trim()) continue;
+        const transform = raw.transform as number[];
+        items.push({
+          str: text,
+          x: transform[4] ?? 0,
+          y: transform[5] ?? 0,
+          width: raw.width ?? 0,
+          height: raw.height ?? Math.abs(transform[3] ?? 10),
+        });
+      }
+
+      // Group items into visual lines by baseline y coordinate
+      items.sort((a, b) => {
+        if (Math.abs(b.y - a.y) > 3.5) return b.y - a.y;
+        return a.x - b.x;
+      });
+
+      const lineClusters: PositionedTextItem[][] = [];
+      for (const item of items) {
+        const lastCluster = lineClusters[lineClusters.length - 1];
+        if (lastCluster && Math.abs(lastCluster[0].y - item.y) <= 3.5) {
+          lastCluster.push(item);
+        } else {
+          lineClusters.push([item]);
+        }
+      }
+
+      for (const cluster of lineClusters) {
+        cluster.sort((a, b) => a.x - b.x);
+        if (cluster.length >= 2) {
+          totalMultiItemLines += 1;
+          for (let i = 1; i < cluster.length; i += 1) {
+            const prev = cluster[i - 1];
+            const curr = cluster[i];
+            const gap = curr.x - (prev.x + prev.width);
+            if (gap > 95) {
+              wideGapLineCount += 1;
+              break;
+            }
+          }
+        }
+
+        // Join tokens on the same line, preserving spaces between horizontally separated spans
+        let lineText = '';
+        for (let i = 0; i < cluster.length; i += 1) {
+          const curr = cluster[i];
+          if (i === 0) {
+            lineText = curr.str;
+          } else {
+            const prev = cluster[i - 1];
+            const gap = curr.x - (prev.x + prev.width);
+            const needsSpace =
+              gap > 2.2 && !lineText.endsWith(' ') && !curr.str.startsWith(' ');
+            lineText += needsSpace ? ` ${curr.str}` : curr.str;
+          }
+        }
+
+        const trimmed = lineText.replace(/\s+/g, ' ').trim();
+        if (!trimmed) continue;
+
+        totalNonSpaceChars += trimmed.replace(/\s+/g, '').length;
+        for (const u of extractHttpsUrlsFromString(trimmed)) {
+          urlSet.add(u);
+        }
+
+        const isBullet = BULLET_PREFIX_RE.test(trimmed);
+        const cleaned = isBullet ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed;
+        lines.push({
+          text: cleaned,
+          isBullet,
+          page: pageNum,
+        });
+      }
+    }
+  } finally {
+    await pdfDoc.destroy();
+  }
+
+  if (totalNonSpaceChars < 20) {
+    throw new ImportExtractionError(
+      'SCANNED_PDF',
+      'This PDF appears to be a scanned image with no selectable text. Use “Paste CV text” after running OCR elsewhere, or upload a text-based PDF/Word (.docx) version.',
+    );
+  }
+
+  const ambiguousLayout =
+    totalMultiItemLines >= 6 && wideGapLineCount / totalMultiItemLines >= 0.35;
+  if (ambiguousLayout) {
+    warnings.push(
+      'Multi-column PDF layout detected. Reading order across columns may be ambiguous—please review every section and check unmapped text carefully.',
+    );
+  }
+
+  return {
+    sourceKind: 'pdf',
+    lines,
+    urls: [...urlSet],
+    warnings,
+    ambiguousLayout,
+  };
+}
+
+export async function extractFromFile(file: File): Promise<ExtractedDocument> {
+  if (file.size === 0) {
+    throw new ImportExtractionError('EMPTY_FILE', 'The selected file is empty.');
+  }
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    throw new ImportExtractionError(
+      'FILE_TOO_LARGE',
+      `File exceeds the ${MAX_IMPORT_FILE_LABEL} local import limit. Please choose a smaller file.`,
+    );
+  }
+
+  const lowerName = file.name.toLowerCase();
+  const mime = file.type.toLowerCase();
+
+  if (lowerName.endsWith('.txt') || mime === 'text/plain') {
+    const text = await file.text();
+    return extractFromPlainText(text, 'txt');
+  }
+
+  if (
+    lowerName.endsWith('.docx') ||
+    mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ) {
+    const buffer = await file.arrayBuffer();
+    return extractFromDocxBytes(new Uint8Array(buffer));
+  }
+
+  if (lowerName.endsWith('.pdf') || mime === 'application/pdf') {
+    const buffer = await file.arrayBuffer();
+    return extractFromPdfBytes(new Uint8Array(buffer));
+  }
+
+  throw new ImportExtractionError(
+    'UNSUPPORTED_TYPE',
+    'Unsupported file type. Upload a PDF (.pdf), Word (.docx), or plain-text (.txt) file, or use “Paste CV text”.',
+  );
+}
