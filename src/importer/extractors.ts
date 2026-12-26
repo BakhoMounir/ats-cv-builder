@@ -6,7 +6,7 @@ import {
   type ImportedLine,
 } from './types';
 
-const BULLET_PREFIX_RE = /^(?:[•●▪▫◦‣⁃\-–—*]|\d+[.)])\s+/;
+const BULLET_PREFIX_RE = /^[•●▪▫◦‣⁃\-–—*]\s+/;
 const URL_IN_TEXT_RE = /https:\/\/[^\s<>)"'\]|]+/gi;
 
 function extractHttpsUrlsFromString(text: string): string[] {

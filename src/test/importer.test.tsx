@@ -122,6 +122,59 @@ describe('CV import extractors, parser, and merge logic', () => {
     expect(result.unmappedLines).toContain('Another stray header note');
   });
 
+  it('detects multi-keyword and compound headings across all CV sections', () => {
+    const pasted = [
+      'Karim Adel',
+      'Junior ML Engineer',
+      'Cairo, Egypt | karim.adel@example.com | +20 10-9999-8888',
+      'https://www.linkedin.com/in/karim-adel-demo',
+      '',
+      '1. Career Profile',
+      'Final-year student focused on computer vision and model evaluation.',
+      '',
+      'Education & Coursework',
+      'B.Tech in AI — SUTECH | Expected Jun 2027',
+      'GPA 3.90/4.00',
+      '',
+      'Work Experience & Internships',
+      'AI Intern — Cairo Labs, Cairo, Egypt | Jul 2026 – Sep 2026',
+      '- Evaluated vision models on synthetic holdout benchmarks.',
+      '',
+      'Academic & Personal Projects',
+      'Traffic Sign Detector | May 2026',
+      '- Trained a lightweight CNN and benchmarked latency on CPU.',
+      '',
+      'Certifications, Licenses & Awards',
+      'Merit Scholarship — SUTECH | 2025',
+      '',
+      'Technical Skills & Tools',
+      'Python, PyTorch, OpenCV, Git',
+      '',
+      'Language Proficiency',
+      'Arabic (Native) | English (Fluent)',
+      '',
+      'Leadership & Volunteer Activities',
+      'Workshop Mentor — AI Student Society | Oct 2025 – May 2026',
+      '- Mentored 25 students on PyTorch fundamentals.',
+    ].join('\n');
+
+    const result = parseExtractedDocument(extractFromPlainText(pasted, 'paste'));
+
+    expect(result.proposed.objective.text).toContain('computer vision');
+    expect(result.proposed.education).toHaveLength(1);
+    expect(result.proposed.education[0].gpaEarned).toBe('3.90');
+    expect(result.proposed.experience).toHaveLength(1);
+    expect(result.proposed.experience[0].role).toBe('AI Intern');
+    expect(result.proposed.projects).toHaveLength(1);
+    expect(result.proposed.projects[0].title).toBe('Traffic Sign Detector');
+    expect(result.proposed.certificates).toHaveLength(1);
+    expect(result.proposed.certificates[0].name).toBe('Merit Scholarship');
+    expect(result.proposed.skills.technical).toEqual(['Python', 'PyTorch', 'OpenCV', 'Git']);
+    expect(result.proposed.languages).toHaveLength(2);
+    expect(result.proposed.extracurriculars).toHaveLength(1);
+    expect(result.proposed.extracurriculars[0].role).toBe('Workshop Mentor');
+  });
+
   it('rejects oversized, unsupported, empty, malformed, and scanned PDF files with specific errors', async () => {
     const unsupported = new File(['hello'], 'resume.rtf', { type: 'application/rtf' });
     await expect(extractFromFile(unsupported)).rejects.toMatchObject({

@@ -39,43 +39,82 @@ type SectionKey =
   | 'languages'
   | 'extracurriculars';
 
-const SECTION_HEADING_PATTERNS: Array<{ section: SectionKey; pattern: RegExp }> = [
+const SECTION_HEADING_KEYWORDS: Array<{ section: SectionKey; patterns: RegExp[] }> = [
   {
     section: 'objective',
-    pattern: /^(?:career\s+objective|objective|profile|professional\s+summary|summary|about\s+me)$/i,
+    patterns: [
+      /^(?:career|professional|executive|personal)\s+(?:objective|summary|profile)$/i,
+      /^(?:objective|profile|summary|about\s+me|about|bio|overview|introduction)$/i,
+    ],
   },
   {
     section: 'education',
-    pattern: /^(?:education|academic\s+background|academic\s+qualifications|qualifications)$/i,
+    patterns: [
+      /^(?:education|educational\s+background|academic\s+background|academic\s+qualifications|academic\s+history|qualifications|degrees|university\s+education|schooling)$/i,
+      /\b(?:education|academic\s+background|qualifications)\b/i,
+    ],
   },
   {
     section: 'experience',
-    pattern:
-      /^(?:experience|work\s+experience|professional\s+experience|internships?|internship\s+experience|employment(?:\s+history)?|relevant\s+experience)$/i,
+    patterns: [
+      /^(?:work|professional|relevant|industry|practical|research|freelance|technical|internship)\s+experience$/i,
+      /^(?:experience|internships?|employment(?:\s+history)?|work\s+history|career\s+history|industrial\s+training|positions\s+held|job\s+history)$/i,
+      /\b(?:work\s+experience|professional\s+experience|internships?|employment\s+history|industrial\s+training|career\s+history|experience)\b/i,
+    ],
   },
   {
     section: 'projects',
-    pattern:
-      /^(?:projects|academic\s+projects|personal\s+projects|selected\s+projects|key\s+projects|technical\s+projects)$/i,
+    patterns: [
+      /^(?:academic|personal|selected|key|technical|notable|major|course|software|engineering|research|portfolio|open[\s-]source)\s+projects?$/i,
+      /^(?:projects?|graduation\s+projects?|capstone\s+projects?)$/i,
+      /\b(?:projects?|capstone)\b/i,
+    ],
   },
   {
     section: 'certificates',
-    pattern:
-      /^(?:certificates?\s+and\s+awards?|certificates?|certifications?|licenses?\s*(?:&|and)\s*certifications?|awards?|honors?\s*(?:&|and)\s*awards?|honors?|achievements?)$/i,
+    patterns: [
+      /^(?:certificates?|certifications?|licenses?|awards?|honors?|honours?|scholarships?|achievements?|distinctions?|credentials?|accreditations?|courses?)$/i,
+      /\b(?:certificat(?:es?|ions?)|licenses?|awards?|honors?|honours?|scholarships?|achievements?|distinctions?|credentials?|accreditations?)\b/i,
+    ],
   },
   {
     section: 'skills',
-    pattern: /^(?:skills|technical\s+skills|core\s+skills|skills\s*(?:&|and)\s*tools|technologies|tools\s*(?:&|and)\s*technologies)$/i,
+    patterns: [
+      /^(?:technical|core|key|hard)\s+(?:skills|competencies|proficiencies)$/i,
+      /^(?:skills|technologies|tech\s+stack|technical\s+stack|proficiencies|competencies|areas\s+of\s+expertise|expertise|tools|frameworks|programming\s+languages)$/i,
+      /\b(?:skills|technologies|tech\s+stack|proficiencies|competencies|expertise|tools|frameworks)\b/i,
+    ],
   },
   {
     section: 'languages',
-    pattern: /^(?:languages?|spoken\s+languages?|language\s+proficiency)$/i,
+    patterns: [
+      /^(?:spoken|foreign|human)\s+languages?$/i,
+      /^(?:languages?|language\s+proficiency|language\s+skills|languages\s+known)$/i,
+      /\blanguages?\b/i,
+    ],
   },
   {
     section: 'extracurriculars',
-    pattern:
-      /^(?:extracurricular\s+activities|extracurriculars?|volunteer\s+activities|volunteering|leadership(?:\s*(?:&|and)\s*activities)?|activities|student\s+activities|clubs?\s*(?:&|and)\s*organizations?)$/i,
+    patterns: [
+      /^(?:extracurricular|co[\s-]?curricular|volunteer|student|campus)\s+(?:activities|experience|work|involvement)$/i,
+      /^(?:extracurriculars?|volunteering|community\s+(?:service|involvement)|leadership(?:\s+experience)?|activities|clubs?|organizations?|societies|mentoring)$/i,
+      /\b(?:extracurriculars?|co[\s-]?curricular|volunteer(?:ing)?|community\s+(?:service|involvement)|leadership|student\s+activities|campus\s+(?:activities|involvement)|clubs?|societies|mentoring)\b/i,
+    ],
   },
+];
+
+// Specific priority order when a compound heading matches multiple keywords
+// (e.g. "Volunteer Experience" -> extracurriculars, "Technical Skills & Languages" -> skills,
+// "Work Experience & Training" -> experience, "Projects & Research" -> projects)
+const COMPOUND_HEADING_ORDER: SectionKey[] = [
+  'extracurriculars',
+  'certificates',
+  'education',
+  'projects',
+  'experience',
+  'skills',
+  'languages',
+  'objective',
 ];
 
 const MONTH_MAP: Record<string, string> = {
@@ -111,13 +150,83 @@ const URL_RE = /https:\/\/[^\s<>)"'\]|]+/gi;
 
 function detectSectionHeading(line: ImportedLine): SectionKey | null {
   if (line.isBullet) return null;
-  const cleaned = line.text.trim().replace(/[:\-–—_]+$/, '').trim();
-  if (!cleaned || cleaned.length > 48) return null;
-  for (const { section, pattern } of SECTION_HEADING_PATTERNS) {
-    if (pattern.test(cleaned)) {
-      return section;
+  const raw = line.text.trim();
+  if (!raw || raw.length > 64) return null;
+  // Never confuse contact lines, URLs, or dated entry headers with section headings
+  if (EMAIL_RE.test(raw) || /https?:\/\//i.test(raw) || /\b(?:19|20)\d{2}\b/.test(raw)) {
+    return null;
+  }
+
+  const cleaned = raw
+    .replace(/^(?:\d+[.)]\s*|[ivxlcdm]+[.)]\s*|[—–\-|•]+\s*)/i, '')
+    .replace(/[:\-–—_|]+$/, '')
+    .trim();
+  if (!cleaned) return null;
+
+  const wordCount = cleaned.split(/\s+/).length;
+  if (wordCount > 7) return null;
+
+  // 1. Exact heading match first
+  for (const { section, patterns } of SECTION_HEADING_KEYWORDS) {
+    for (let i = 0; i < patterns.length - 1; i += 1) {
+      if (patterns[i].test(cleaned)) {
+        return section;
+      }
     }
   }
+
+  // 2. Compound / multi-keyword heading match (e.g. "Work Experience & Internships",
+  // "Academic & Personal Projects", "Certifications, Licenses & Awards", "Technical Skills / Tools")
+  const parts = cleaned
+    .split(/\s*(?:&|\band\b|\/|,|\|)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 2) {
+    const matchedSections: SectionKey[] = [];
+    let allPartsRecognized = true;
+
+    for (const part of parts) {
+      let partMatched: SectionKey | null = null;
+      for (const section of COMPOUND_HEADING_ORDER) {
+        const entry = SECTION_HEADING_KEYWORDS.find((k) => k.section === section);
+        if (!entry) continue;
+        const keywordRe = entry.patterns[entry.patterns.length - 1];
+        if (keywordRe.test(part)) {
+          partMatched = section;
+          break;
+        }
+      }
+      // Allow generic modifier words like "Academic", "Personal", "Training", "Coursework", "Courses"
+      if (partMatched) {
+        matchedSections.push(partMatched);
+      } else if (!/^(?:academic|personal|professional|technical|relevant|training|coursework|courses|research|industrial|activities|community|other)$/i.test(part)) {
+        allPartsRecognized = false;
+      }
+    }
+
+    if (allPartsRecognized && matchedSections.length > 0) {
+      for (const preferred of COMPOUND_HEADING_ORDER) {
+        if (matchedSections.includes(preferred)) {
+          return preferred;
+        }
+      }
+      return matchedSections[0];
+    }
+  }
+
+  // 3. Explicit DOCX/PDF heading style fallback with keyword match
+  if (line.isHeading || (cleaned === cleaned.toUpperCase() && wordCount <= 4)) {
+    for (const section of COMPOUND_HEADING_ORDER) {
+      const entry = SECTION_HEADING_KEYWORDS.find((k) => k.section === section);
+      if (!entry) continue;
+      const keywordRe = entry.patterns[entry.patterns.length - 1];
+      if (keywordRe.test(cleaned)) {
+        return section;
+      }
+    }
+  }
+
   return null;
 }
 
