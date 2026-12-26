@@ -11,6 +11,8 @@ interface CvPreviewProps {
   shortenSuggestions: ShortenSuggestion[];
   isDraftValid: boolean;
   isExample: boolean;
+  isCvUnlocked: boolean;
+  onRequestFeedback: () => void;
   onJumpToField: (fieldId: string) => void;
 }
 
@@ -22,6 +24,8 @@ export function CvPreview({
   shortenSuggestions,
   isDraftValid,
   isExample,
+  isCvUnlocked,
+  onRequestFeedback,
   onJumpToField,
 }: CvPreviewProps) {
   const hasAnyContent =
@@ -116,7 +120,18 @@ export function CvPreview({
       )}
 
       <article className="cv-sheet" aria-label="CV live preview">
-        {!hasAnyContent ? (
+        {!isCvUnlocked ? (
+          <div className="cv-sheet-locked">
+            <h2>Share quick feedback to view &amp; export your CV</h2>
+            <p>
+              Fill in your details in the editor, then take 10 seconds to share quick anonymous
+              feedback. Your CV preview and PDF, Word, and plain-text downloads unlock immediately.
+            </p>
+            <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
+              Give Feedback to View CV
+            </button>
+          </div>
+        ) : !hasAnyContent ? (
           <div className="cv-sheet-empty">
             <p>Start filling out the form or click “Load Example” to preview your CV here.</p>
           </div>

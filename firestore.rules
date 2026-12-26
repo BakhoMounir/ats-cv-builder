@@ -1,0 +1,142 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: feedback
+    // Document ID: auto-generated ({feedbackId})
+    // Access: Unauthenticated write-only (create). No reads, updates, or
+    //   deletes from clients; reviewed only by admins in Firebase Console.
+    //   No PII or CV content is stored.
+    // Fields:
+    //   - rating: int (required, 1 <= rating <= 5) - Star rating
+    //   - helpful: bool (required) - Whether the CV builder was helpful
+    //   - comment: string (required, length <= 1000) - Optional free-text comment (empty string allowed)
+    //   - createdAt: timestamp (required, == request.time) - Server timestamp at creation
+    //
+    // Collection: stats
+    // Document ID: global (singleton document: stats/global)
+    // Access: Public single-document get (no list) to display the counter in
+    //   the header. Unauthenticated create (initializing to 1) and update
+    //   (strictly +1 atomic increment). Deletes denied.
+    // Fields:
+    //   - studentsHelped: int (required, == 1 on create, == previous + 1 on update) - Total students helped
+    //   - updatedAt: timestamp (required, == request.time) - Server timestamp of last increment
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user owns the resource (for user-owned documents)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that all required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate exact schema keys (both only allowed and all required)
+    function hasExactFields(fields) {
+      return hasOnlyAllowedFields(fields) && hasRequiredFields(fields);
+    }
+
+    // Validate string length bounds
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validates anonymous student feedback documents
+    function isValidFeedback(data) {
+      return hasExactFields(['rating', 'helpful', 'comment', 'createdAt']) &&
+        data.rating is int &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        data.helpful is bool &&
+        validStringLength('comment', 0, 1000) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    // Validates the global student counter document schema and types
+    function isValidGlobalStats(data) {
+      return hasExactFields(['studentsHelped', 'updatedAt']) &&
+        data.studentsHelped is int &&
+        data.studentsHelped >= 1 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Anonymous student feedback (write-only from clients; admin read via Console)
+    match /feedback/{feedbackId} {
+      allow read: if false;
+      allow create: if isValidFeedback(request.resource.data);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Public student counter singleton document (stats/global)
+    match /stats/global {
+      // Explicit public single-doc get for website header counter; deny listing
+      allow get: if true;
+      allow list: if false;
+
+      // Initialize counter at 1 with server timestamp
+      allow create: if isValidGlobalStats(request.resource.data) &&
+        request.resource.data.studentsHelped == 1;
+
+      // Allow strictly +1 monotonic increment with server timestamp
+      allow update: if isValidGlobalStats(request.resource.data) &&
+        resource.data.studentsHelped is int &&
+        request.resource.data.studentsHelped == resource.data.studentsHelped + 1;
+
+      allow delete: if false;
+    }
+
+    // Default deny all other paths and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

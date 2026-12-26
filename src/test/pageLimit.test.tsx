@@ -10,6 +10,7 @@ import { normalizeCV } from '../model/normalize';
 import { buildShortenSuggestions } from '../model/shortenAdvice';
 import { STORAGE_KEY } from '../model/storage';
 import type { CVDraft } from '../model/types';
+import { FEEDBACK_UNLOCK_KEY } from '../services/feedbackService';
 import { createLongSyntheticDraft } from './fixtures';
 
 const FONTS_DIR = resolve(__dirname, '../assets/fonts');
@@ -126,6 +127,7 @@ describe('Two-page CV limit and What to shorten guidance', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
+    window.localStorage.setItem(FEEDBACK_UNLOCK_KEY, 'true');
     // Serve real local Liberation Sans font bytes to browser fetch() inside jsdom
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const urlStr = String(input);

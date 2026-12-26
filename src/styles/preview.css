@@ -64,6 +64,31 @@
   font-size: 0.95rem;
 }
 
+.cv-sheet-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 460px;
+  padding: 24px;
+  text-align: center;
+  color: #1f2937;
+}
+
+.cv-sheet-locked h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: #141414;
+}
+
+.cv-sheet-locked p {
+  margin: 0;
+  max-width: 400px;
+  font-size: 0.9rem;
+  color: #4b5563;
+}
+
 .cv-header {
   text-align: center;
   margin-bottom: 14px;

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
 import { STORAGE_KEY } from '../model/storage';
+import { FEEDBACK_UNLOCK_KEY } from '../services/feedbackService';
 
 async function loadMohamedExample(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /Load Example/i }));
@@ -17,6 +18,31 @@ async function clickExportPlainText(user: ReturnType<typeof userEvent.setup>) {
 describe('ATS CV Builder UI workflows', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.localStorage.setItem(FEEDBACK_UNLOCK_KEY, 'true');
+  });
+
+  it('hides CV preview and blocks export until quick feedback is submitted, then unlocks and increments header counter', async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(screen.getByText(/This CV builder helped 0 students/i)).toBeInTheDocument();
+    await loadMohamedExample(user);
+
+    // CV preview is hidden behind feedback gate
+    const preview = screen.getByRole('article', { name: /CV live preview/i });
+    expect(within(preview).queryByText('Mohamed Ahmed')).not.toBeInTheDocument();
+    expect(
+      within(preview).getByRole('button', { name: /Give Feedback to View CV/i }),
+    ).toBeInTheDocument();
+
+    await user.click(within(preview).getByRole('button', { name: /Give Feedback to View CV/i }));
+    const dialog = screen.getByRole('dialog', { name: /Quick feedback to view & export your CV/i });
+    await user.click(within(dialog).getByRole('button', { name: /Submit Feedback & Unlock CV/i }));
+
+    // Now unlocked and header counter updated
+    expect(within(preview).getByRole('button', { name: 'Mohamed Ahmed' })).toBeInTheDocument();
+    expect(screen.getByText(/This CV builder helped 1 student/i)).toBeInTheDocument();
   });
 
   it('starts empty when no saved draft exists and blocks export with field-specific errors', async () => {

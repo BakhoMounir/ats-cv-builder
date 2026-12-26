@@ -3,6 +3,7 @@ import sutechLogoUrl from './assets/sutech-logo.png';
 import { CareerObjectiveSection } from './components/CareerObjectiveSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CvPreview } from './components/CvPreview';
+import { FeedbackModal } from './components/FeedbackModal';
 import { ImportCvModal } from './components/ImportCvModal';
 import {
   CertificatesSection,
@@ -33,6 +34,10 @@ import {
 } from './model/storage';
 import type { CVDraft, ValidationError } from './model/types';
 import { validateDraft } from './model/validation';
+import {
+  hasSubmittedFeedbackLocally,
+  subscribeToStudentsHelped,
+} from './services/feedbackService';
 
 type MobileView = 'edit' | 'preview';
 type ThemeMode = 'light' | 'dark';
@@ -62,6 +67,9 @@ export function App() {
   const [mobileView, setMobileView] = useState<MobileView>('edit');
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [isCvUnlocked, setIsCvUnlocked] = useState<boolean>(() => hasSubmittedFeedbackLocally());
+  const [studentsHelped, setStudentsHelped] = useState<number>(0);
   const [openMenu, setOpenMenu] = useState<null | 'export' | 'example'>(null);
   const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
   const [isCheckingPageCount, setIsCheckingPageCount] = useState(false);
@@ -90,6 +98,13 @@ export function App() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [openMenu]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToStudentsHelped((count) => {
+      setStudentsHelped(count);
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -203,6 +218,13 @@ export function App() {
   }, []);
 
   const runValidatedExport = async (format: 'pdf' | 'docx' | 'txt') => {
+    if (!isCvUnlocked) {
+      setFeedbackModalOpen(true);
+      setStatusTone('info');
+      setStatusMessage('Please submit quick feedback first to unlock your CV preview and exports.');
+      return;
+    }
+
     setHasAttemptedExport(true);
     const errors = validateDraft(draft);
     if (errors.length > 0) {
@@ -346,9 +368,14 @@ export function App() {
             />
           </div>
           <div className="brand-copy">
-            <h1 className="app-title">ATS CV Builder</h1>
+            <div className="title-counter-row">
+              <h1 className="app-title">ATS CV Builder</h1>
+              <span className="students-helped-badge" aria-live="polite">
+                This CV builder helped {studentsHelped} {studentsHelped === 1 ? 'student' : 'students'}
+              </span>
+            </div>
             <p className="app-subtitle">
-              100% browser-only CV studio for final-year students — works with{' '}
+              100% browser-only CV studio — works with{' '}
               <a
                 href="https://github.com/BakhoMounir/ats-cv-builder/tree/main/skills/review-student-cv"
                 target="_blank"
@@ -454,6 +481,16 @@ export function App() {
           <span className="toolbar-divider" aria-hidden="true" />
           <button type="button" className="btn btn-secondary" onClick={handleSaveDraft}>
             Save Draft
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setOpenMenu(null);
+              setFeedbackModalOpen(true);
+            }}
+          >
+            Give Feedback
           </button>
           <button type="button" className="btn btn-ghost-danger" onClick={handleRequestClearDraft}>
             Clear Draft
@@ -623,10 +660,28 @@ export function App() {
             shortenSuggestions={shortenSuggestions}
             isDraftValid={isDraftValid}
             isExample={draft.isExample}
+            isCvUnlocked={isCvUnlocked}
+            onRequestFeedback={() => setFeedbackModalOpen(true)}
             onJumpToField={focusField}
           />
         </aside>
       </main>
+
+      <FeedbackModal
+        open={feedbackModalOpen}
+        isUnlockGate={!isCvUnlocked}
+        onClose={() => setFeedbackModalOpen(false)}
+        onSubmitted={(message) => {
+          setIsCvUnlocked(true);
+          setFeedbackModalOpen(false);
+          setStatusTone('success');
+          setStatusMessage(message);
+          // Refresh local fallback count immediately if Firebase isn't configured
+          if (studentsHelped === 0) {
+            setStudentsHelped((prev) => Math.max(1, prev));
+          }
+        }}
+      />
 
       <ImportCvModal
         open={importModalOpen}

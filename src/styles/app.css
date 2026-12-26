@@ -221,6 +221,75 @@ a:focus-visible {
   min-width: 0;
 }
 
+.title-counter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.students-helped-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tag-opt-bg);
+  color: var(--tag-opt-text);
+  border: 1px solid var(--tag-opt-border);
+}
+
+.feedback-modal-panel {
+  max-width: 520px;
+  padding: 0;
+  border-top: 4px solid var(--sutech-purple);
+}
+
+.feedback-form {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.feedback-fieldset {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.feedback-fieldset legend {
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+.rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rating-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rating-pill.is-selected {
+  background: var(--sutech-purple);
+  color: #ffffff;
+  border-color: var(--sutech-purple);
+}
+
 .app-title {
   margin: 0;
   font-size: 1.2rem;
