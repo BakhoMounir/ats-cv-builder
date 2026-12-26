@@ -27,10 +27,11 @@ describe('ATS CV Builder UI workflows', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Dark theme toggle
-    const themeBtn = screen.getByRole('button', { name: /Dark Mode/i });
-    await user.click(themeBtn);
+    // Dark theme is default, and toggles to light mode
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    const themeBtn = screen.getByRole('button', { name: /Light Mode/i });
+    await user.click(themeBtn);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
     // Interpersonal skills input is not rendered
     expect(screen.queryByLabelText(/Interpersonal skills/i)).not.toBeInTheDocument();

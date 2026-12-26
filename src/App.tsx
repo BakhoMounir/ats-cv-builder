@@ -45,7 +45,7 @@ function getInitialTheme(): ThemeMode {
   } catch {
     // ignore unavailable storage
   }
-  return 'light';
+  return 'dark';
 }
 
 export function App() {
