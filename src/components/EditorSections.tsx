@@ -8,6 +8,7 @@ import {
 } from '../model/constants';
 import {
   createEmptyCertificate,
+  createEmptyCustomLink,
   createEmptyEducation,
   createEmptyExperience,
   createEmptyExtracurricular,
@@ -250,6 +251,130 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
             {errors['contact-portfolioUrl']}
           </p>
         )}
+      </div>
+
+      <div className="other-links-group">
+        <div className="section-header-row">
+          <span className="field-label">Additional links (optional)</span>
+          <span className="section-optional-tag">Optional</span>
+        </div>
+        <p className="field-hint">
+          Add optional links such as Google Scholar, Kaggle, ORCID, Hugging Face, or a technical
+          blog—each with a title and HTTPS URL.
+        </p>
+
+        {(contact.otherLinks ?? []).map((link, idx) => {
+          const prefix = `contact-otherLink-${idx}`;
+          const links = contact.otherLinks ?? [];
+          return (
+            <div key={link.id} className="entry-card compact-card">
+              <div className="entry-card-header">
+                <h3>Additional link #{idx + 1}</h3>
+                <div className="row-action-buttons">
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={idx === 0}
+                    onClick={() =>
+                      onChange({ ...contact, otherLinks: moveItem(links, idx, -1) })
+                    }
+                  >
+                    Move Up
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={idx === links.length - 1}
+                    onClick={() =>
+                      onChange({ ...contact, otherLinks: moveItem(links, idx, 1) })
+                    }
+                  >
+                    Move Down
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost-danger"
+                    onClick={() =>
+                      onChange({
+                        ...contact,
+                        otherLinks: links.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+
+              <div className="field-grid two-col">
+                <div className="field">
+                  <label htmlFor={`${prefix}-label`}>
+                    Link title <span className="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id={`${prefix}-label`}
+                    type="text"
+                    value={link.label}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors[`${prefix}-label`]) || undefined}
+                    placeholder="e.g., Google Scholar, Kaggle, ORCID"
+                    onChange={(e) => {
+                      const next = links.map((item, i) =>
+                        i === idx ? { ...item, label: e.target.value } : item,
+                      );
+                      onChange({ ...contact, otherLinks: next });
+                    }}
+                  />
+                  {errors[`${prefix}-label`] && (
+                    <p className="field-error" role="alert">
+                      {errors[`${prefix}-label`]}
+                    </p>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor={`${prefix}-url`}>
+                    Link URL (HTTPS) <span className="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id={`${prefix}-url`}
+                    type="url"
+                    value={link.url}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors[`${prefix}-url`]) || undefined}
+                    placeholder="https://scholar.google.com/citations?user=..."
+                    onChange={(e) => {
+                      const next = links.map((item, i) =>
+                        i === idx ? { ...item, url: e.target.value } : item,
+                      );
+                      onChange({ ...contact, otherLinks: next });
+                    }}
+                  />
+                  {errors[`${prefix}-url`] && (
+                    <p className="field-error" role="alert">
+                      {errors[`${prefix}-url`]}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        <div>
+          <button
+            type="button"
+            className="btn btn-small btn-secondary"
+            onClick={() =>
+              onChange({
+                ...contact,
+                otherLinks: [...(contact.otherLinks ?? []), createEmptyCustomLink()],
+              })
+            }
+          >
+            + Add Link
+          </button>
+        </div>
       </div>
     </section>
   );

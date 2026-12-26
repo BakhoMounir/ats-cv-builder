@@ -14,6 +14,7 @@ export function createMinimalStudentDraft(): CVDraft {
       linkedinUrl: 'https://www.linkedin.com/in/nadia-hassan-demo',
       githubUrl: 'https://github.com/nadia-hassan-demo',
       portfolioUrl: '',
+      otherLinks: [],
     },
     objective: {
       mode: 'manual',
@@ -89,6 +90,7 @@ export function createLongSyntheticDraft(): CVDraft {
       linkedinUrl: 'https://www.linkedin.com/in/jose-garcia-lopez-demo',
       githubUrl: 'https://github.com/jose-garcia-demo',
       portfolioUrl: 'https://jose-garcia-demo.example.com/portfolio',
+      otherLinks: [],
     },
     objective: {
       mode: 'manual',

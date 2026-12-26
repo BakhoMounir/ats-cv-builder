@@ -130,6 +130,15 @@ export function applyImportedDraft(
       linkedinUrl: fillStr(existing.contact.linkedinUrl, reviewed.contact.linkedinUrl),
       githubUrl: fillStr(existing.contact.githubUrl, reviewed.contact.githubUrl),
       portfolioUrl: fillStr(existing.contact.portfolioUrl, reviewed.contact.portfolioUrl),
+      otherLinks: [
+        ...(existing.contact.otherLinks ?? []),
+        ...(reviewed.contact.otherLinks ?? []).filter(
+          (l) =>
+            !(existing.contact.otherLinks ?? []).some(
+              (ex) => ex.url.trim().toLowerCase() === l.url.trim().toLowerCase(),
+            ),
+        ),
+      ],
     },
     objective: existing.objective.text.trim()
       ? existing.objective

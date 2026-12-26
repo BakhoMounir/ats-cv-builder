@@ -1,6 +1,7 @@
 import type {
   CVDraft,
   CertificateEntry,
+  CustomLink,
   EducationEntry,
   ExperienceEntry,
   ExtracurricularEntry,
@@ -14,6 +15,14 @@ let idCounter = 1;
 export function createEntryId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${idCounter}`;
+}
+
+export function createEmptyCustomLink(): CustomLink {
+  return {
+    id: createEntryId('link'),
+    label: '',
+    url: '',
+  };
 }
 
 export function createEmptyEducation(): EducationEntry {
@@ -111,6 +120,7 @@ export function createEmptyDraft(): CVDraft {
       linkedinUrl: '',
       githubUrl: '',
       portfolioUrl: '',
+      otherLinks: [],
     },
     objective: {
       mode: 'guided',
@@ -159,6 +169,7 @@ export function isDraftPopulated(draft: CVDraft): boolean {
   ].some((v) => v.trim().length > 0);
 
   if (hasContact) return true;
+  if (c.otherLinks.some((l) => l.label.trim().length > 0 || l.url.trim().length > 0)) return true;
   if (draft.objective.text.trim().length > 0) return true;
   if (draft.education.length > 0) return true;
   if (draft.noExperienceYet || draft.experience.length > 0) return true;
@@ -256,7 +267,14 @@ export function loadSavedDraft(storageArg?: Storage | null): LoadDraftResult {
         message: 'Saved draft data was invalid and could not be loaded. Started with an empty draft.',
       };
     }
-    return { draft: parsed, status: 'loaded', message: 'Loaded saved draft from browser storage.' };
+    const hydrated: CVDraft = {
+      ...parsed,
+      contact: {
+        ...parsed.contact,
+        otherLinks: Array.isArray(parsed.contact.otherLinks) ? parsed.contact.otherLinks : [],
+      },
+    };
+    return { draft: hydrated, status: 'loaded', message: 'Loaded saved draft from browser storage.' };
   } catch {
     return {
       draft: createEmptyDraft(),

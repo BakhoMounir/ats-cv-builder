@@ -39,6 +39,12 @@ export type LanguageProficiency =
   | 'CEFR A2'
   | 'CEFR A1';
 
+export interface CustomLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
 export interface ContactInfo {
   fullName: string;
   targetRole: string;
@@ -49,6 +55,7 @@ export interface ContactInfo {
   linkedinUrl: string;
   githubUrl: string;
   portfolioUrl: string;
+  otherLinks: CustomLink[];
 }
 
 export interface ObjectiveBuilderAnswers {

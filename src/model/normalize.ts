@@ -96,6 +96,13 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
   if (portfolio) {
     links.push({ label: 'Portfolio', text: portfolio, url: portfolio });
   }
+  for (const extraLink of draft.contact.otherLinks ?? []) {
+    const url = normalizeUrlText(extraLink.url);
+    const label = extraLink.label.trim();
+    if (url && label) {
+      links.push({ label, text: url, url });
+    }
+  }
 
   const objective = draft.objective.text.trim().replace(/\s+/g, ' ');
 

@@ -562,17 +562,36 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       draft.contact.githubUrl = url;
     }
   }
-  // Check portfolio URLs from contact section specifically
+  // Check portfolio & labeled additional links (e.g., "Google Scholar: https://...", "Kaggle: https://...")
+  const seenExtraUrls = new Set<string>([
+    draft.contact.linkedinUrl,
+    draft.contact.githubUrl,
+  ].filter(Boolean));
   for (const line of contactLines) {
+    const labeledRe = /([A-Za-z][A-Za-z0-9\s.-]{1,32}):\s*(https:\/\/[^\s<>)"'\]|]+)/g;
+    let m: RegExpExecArray | null;
+    while ((m = labeledRe.exec(line.text)) !== null) {
+      const label = m[1].trim();
+      const url = m[2].replace(/[.,;:]+$/, '');
+      if (/^(?:linkedin|github)$/i.test(label) || seenExtraUrls.has(url)) continue;
+      if (/^portfolio$/i.test(label) && !draft.contact.portfolioUrl && isValidHttpsUrl(url)) {
+        draft.contact.portfolioUrl = url;
+        seenExtraUrls.add(url);
+      } else if (isValidHttpsUrl(url)) {
+        draft.contact.otherLinks.push({
+          id: createEntryId('imp-link'),
+          label,
+          url,
+        });
+        seenExtraUrls.add(url);
+      }
+    }
+
     const urlsInLine = (line.text.match(URL_RE) ?? []).map((u) => u.replace(/[.,;:]+$/, ''));
     for (const url of urlsInLine) {
-      if (
-        url !== draft.contact.linkedinUrl &&
-        url !== draft.contact.githubUrl &&
-        !draft.contact.portfolioUrl &&
-        isValidHttpsUrl(url)
-      ) {
+      if (!seenExtraUrls.has(url) && !draft.contact.portfolioUrl && isValidHttpsUrl(url)) {
         draft.contact.portfolioUrl = url;
+        seenExtraUrls.add(url);
       }
     }
   }

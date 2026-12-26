@@ -211,6 +211,29 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
       message: 'Portfolio URL must be a valid HTTPS link (starting with https://).',
     });
   }
+  (contact.otherLinks ?? []).forEach((link, idx) => {
+    const prefix = `contact-otherLink-${idx}`;
+    if (!link.label.trim()) {
+      errors.push({
+        fieldId: `${prefix}-label`,
+        section: 'contact',
+        message: `Additional link #${idx + 1}: Enter a title (for example, Google Scholar) or remove this row.`,
+      });
+    }
+    if (!link.url.trim()) {
+      errors.push({
+        fieldId: `${prefix}-url`,
+        section: 'contact',
+        message: `Additional link #${idx + 1}: Enter an HTTPS URL or remove this row.`,
+      });
+    } else if (!isValidHttpsUrl(link.url)) {
+      errors.push({
+        fieldId: `${prefix}-url`,
+        section: 'contact',
+        message: `Additional link #${idx + 1}: URL must be a valid HTTPS link (starting with https://).`,
+      });
+    }
+  });
 
   // 2. Career Objective
   const objectiveText = draft.objective.text.trim();

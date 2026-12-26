@@ -146,6 +146,19 @@ describe('validation and normalization rules', () => {
     draft.contact.portfolioUrl = 'https://example.com/portfolio';
     expect(validateDraft(draft)).toEqual([]);
 
+    // Optional additional links (title + HTTPS URL)
+    draft.contact.otherLinks = [
+      { id: 'lnk-1', label: 'Google Scholar', url: 'https://scholar.google.com/citations?user=demo' },
+    ];
+    expect(validateDraft(draft)).toEqual([]);
+    expect(normalizeCV(draft).contact.links.some((l) => l.label === 'Google Scholar')).toBe(true);
+
+    draft.contact.otherLinks = [{ id: 'lnk-1', label: '', url: 'http://scholar.google.com' }];
+    const linkErrors = validateDraft(draft);
+    expect(linkErrors.some((e) => e.fieldId === 'contact-otherLink-0-label')).toBe(true);
+    expect(linkErrors.some((e) => e.fieldId === 'contact-otherLink-0-url')).toBe(true);
+    draft.contact.otherLinks = [];
+
     // Reversed experience dates rejected
     draft.experience[0].isPresent = false;
     draft.experience[0].startMonth = '08';

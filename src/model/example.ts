@@ -45,6 +45,7 @@ export function createExampleDraft(presetId: ExamplePresetId = 'mohamed-ai'): CV
         linkedinUrl: 'https://www.linkedin.com/in/sara-mahmoud-demo',
         githubUrl: 'https://github.com/sara-mahmoud-demo',
         portfolioUrl: 'https://sara-mahmoud-demo.example.com',
+        otherLinks: [],
       },
       objective: {
         mode: 'manual',
@@ -167,6 +168,7 @@ export function createExampleDraft(presetId: ExamplePresetId = 'mohamed-ai'): CV
         linkedinUrl: 'https://www.linkedin.com/in/omar-khaled-demo',
         githubUrl: '',
         portfolioUrl: '',
+        otherLinks: [],
       },
       objective: {
         mode: 'manual',
@@ -246,6 +248,7 @@ export function createExampleDraft(presetId: ExamplePresetId = 'mohamed-ai'): CV
       linkedinUrl: 'https://www.linkedin.com/in/mohamed-ahmed-demo',
       githubUrl: 'https://github.com/mohamed-ahmed-demo',
       portfolioUrl: '',
+      otherLinks: [],
     },
     objective: {
       mode: 'manual',

@@ -946,7 +946,8 @@ textarea[aria-invalid='true'] {
   color: var(--warning);
 }
 
-.skill-group {
+.skill-group,
+.other-links-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
