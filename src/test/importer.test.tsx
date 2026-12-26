@@ -175,6 +175,38 @@ describe('CV import extractors, parser, and merge logic', () => {
     expect(result.proposed.extracurriculars[0].role).toBe('Workshop Mentor');
   });
 
+  it('leaves unrecognized sections blank and routes noisy prose to unmappedLines instead of inventing fake entries', () => {
+    const pasted = [
+      'Nour El-Din',
+      'nour.eldin@example.com | +20 10-2222-3333',
+      'https://www.linkedin.com/in/nour-eldin-demo',
+      '',
+      'PROJECTS',
+      'Smart Campus Bus Tracker | Apr 2026',
+      'Built a real-time GPS tracking API in Node.js and PostgreSQL for campus shuttle routes.',
+      'Implemented route ETA alerts tested across 120 simulated trips.',
+      '',
+      'EXPERIENCE',
+      'This is an unstructured introductory note that has no role, company, or dates.',
+    ].join('\n');
+
+    const result = parseExtractedDocument(extractFromPlainText(pasted, 'paste'));
+
+    // Unbulleted description sentences attach to the project instead of creating fake extra projects
+    expect(result.proposed.projects).toHaveLength(1);
+    expect(result.proposed.projects[0].title).toBe('Smart Campus Bus Tracker');
+    expect(result.proposed.projects[0].bullets).toHaveLength(2);
+
+    // Unrecognized experience prose leaves experience blank and goes to unmappedLines
+    expect(result.proposed.experience).toHaveLength(0);
+    expect(result.unmappedLines).toContain(
+      'This is an unstructured introductory note that has no role, company, or dates.',
+    );
+    // Missing target role is left blank with Needs review instead of guessing
+    expect(result.proposed.contact.targetRole).toBe('');
+    expect(result.needsReview['contact-targetRole']).toBeTruthy();
+  });
+
   it('rejects oversized, unsupported, empty, malformed, and scanned PDF files with specific errors', async () => {
     const unsupported = new File(['hello'], 'resume.rtf', { type: 'application/rtf' });
     await expect(extractFromFile(unsupported)).rejects.toMatchObject({

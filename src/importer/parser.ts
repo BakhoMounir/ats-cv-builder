@@ -431,6 +431,72 @@ function matchLanguageProficiency(raw: string): LanguageProficiency {
   return '';
 }
 
+const ACTION_BULLET_START_RE =
+  /^(?:built|implemented|developed|created|designed|maintained|led|analyzed|evaluated|benchmarked|compared|achieved|automated|documented|authored|profiled|cleaned|organized|published|wrote|trained|audited|prototyped|packaged|integrated|migrated|reduced|improved|optimized|deployed|tested|verified|configured|managed|collaborated|mentored|guided|assisted|supported|monitored|tracked|established|streamlined|delivered)\b/i;
+
+const EDUCATION_KEYWORD_RE =
+  /\b(?:b\.?tech|b\.?sc|b\.?s\.?|b\.?a\.?|b\.?eng|m\.?sc|m\.?s\.?|m\.?a\.?|m\.?eng|ph\.?d|bachelor|master|diploma|university|institute|college|school|academy|polytechnic|faculty|exchange|semester|degree|major|minor|computer\s+science|engineering|data\s+science)\b/i;
+
+const CERT_KEYWORD_RE =
+  /\b(?:certificate|certification|certified|scholarship|award|honor|honour|dean|hackathon|competition|place|diploma|course|training|credential|license|aws|google|microsoft|coursera|udemy|cisco|meta|ibm|nvidia|oracle)\b/i;
+
+function looksLikeSentenceOrBullet(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const { dateRaw } = splitTrailingDateSegment(trimmed);
+  if (dateRaw) return false;
+  if (/\s+[—–]\s+/.test(trimmed)) return false;
+  if (/[.?!]$/.test(trimmed)) return true;
+  if (trimmed.length > 90) return true;
+  if (ACTION_BULLET_START_RE.test(trimmed) && trimmed.split(/\s+/).length >= 5) return true;
+  return false;
+}
+
+function looksLikeExperienceHeader(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 130) return false;
+  if (looksLikeSentenceOrBullet(trimmed)) return false;
+  const { dateRaw } = splitTrailingDateSegment(trimmed);
+  if (dateRaw) return true;
+  if (/\s+[—–]\s+|\s+-\s+|\s+\|\s+|\s+at\s+/i.test(trimmed)) return true;
+  // Short standalone title line (<= 7 words, no trailing period)
+  return trimmed.split(/\s+/).length <= 7 && !/[.?!]$/.test(trimmed);
+}
+
+function looksLikeProjectHeader(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 130) return false;
+  if (looksLikeSentenceOrBullet(trimmed)) return false;
+  const { dateRaw } = splitTrailingDateSegment(trimmed);
+  if (dateRaw) return true;
+  if (/\([^()]+\)$/.test(trimmed) || URL_RE.test(trimmed)) return true;
+  if (/\s+[—–]\s+|\s+\|\s+/.test(trimmed)) return true;
+  return trimmed.split(/\s+/).length <= 8 && !/[.?!]$/.test(trimmed);
+}
+
+function looksLikeEducationHeader(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 150) return false;
+  if (/[.?!]$/.test(trimmed) && !EDUCATION_KEYWORD_RE.test(trimmed)) return false;
+  const { dateRaw } = splitTrailingDateSegment(trimmed);
+  if (dateRaw) return true;
+  if (EDUCATION_KEYWORD_RE.test(trimmed)) return true;
+  if (/\s+[—–]\s+/.test(trimmed) && trimmed.length <= 110) return true;
+  return false;
+}
+
+function looksLikeCertificateHeader(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 140) return false;
+  const { dateRaw } = splitTrailingDateSegment(trimmed);
+  if (/(?:19|20)\d{2}/.test(dateRaw)) return true;
+  if (/\s+[—–]\s+/.test(trimmed) && !/[.?!]$/.test(trimmed)) return true;
+  if (CERT_KEYWORD_RE.test(trimmed) && !/[.?!]$/.test(trimmed) && trimmed.length <= 100) {
+    return true;
+  }
+  return false;
+}
+
 function isLikelyContinuation(prevText: string, line: ImportedLine): boolean {
   if (line.isBullet || line.isHeading) return false;
   const text = line.text.trim();
@@ -538,13 +604,28 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   }
 
   if (remainingContactLines.length >= 1) {
-    draft.contact.fullName = remainingContactLines[0];
+    const candidateName = remainingContactLines[0];
+    if (
+      candidateName.length <= 60 &&
+      !/\d/.test(candidateName) &&
+      !/[.?!]$/.test(candidateName) &&
+      candidateName.split(/\s+/).length <= 6
+    ) {
+      draft.contact.fullName = candidateName;
+    } else {
+      unmappedLines.push(candidateName);
+    }
   }
   if (remainingContactLines.length >= 2) {
     const second = remainingContactLines[1];
     // Handle explicit "Target Role: ..." or clean title line
     const roleLabeled = second.replace(/^(?:target\s+role|role|title)\s*:\s*/i, '').trim();
-    if (roleLabeled.length <= 80 && !EMAIL_RE.test(roleLabeled)) {
+    if (
+      roleLabeled.length <= 70 &&
+      roleLabeled.split(/\s+/).length <= 8 &&
+      !/[.?!]$/.test(roleLabeled) &&
+      !EMAIL_RE.test(roleLabeled)
+    ) {
       draft.contact.targetRole = roleLabeled;
     } else {
       unmappedLines.push(second);
@@ -685,8 +766,20 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     const { title, org } = splitTitleAndOrg(main);
 
     // If currentEdu has degree but no university yet and this line has no date, treat as university line
-    if (currentEdu && currentEdu.degreeName && !currentEdu.universityName && !dateRaw && !org) {
+    if (
+      currentEdu &&
+      currentEdu.degreeName &&
+      !currentEdu.universityName &&
+      !dateRaw &&
+      !org &&
+      !looksLikeSentenceOrBullet(text)
+    ) {
       currentEdu.universityName = text;
+      continue;
+    }
+
+    if (!looksLikeEducationHeader(text)) {
+      unmappedLines.push(text);
       continue;
     }
 
@@ -744,14 +837,35 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
+    // Prose/action sentence without a bullet glyph under an existing entry -> attach as bullet
+    if (looksLikeSentenceOrBullet(text)) {
+      if (currentExp) {
+        currentExp.bullets.push(text);
+      } else {
+        unmappedLines.push(text);
+      }
+      continue;
+    }
+
     const { main, dateRaw } = splitTrailingDateSegment(text);
     const parsedRange = parseDateRange(dateRaw);
     const { title, org } = splitTitleAndOrg(main);
 
-    if (currentExp && !currentExp.organization && !dateRaw && currentExp.bullets.length === 0) {
+    if (
+      currentExp &&
+      !currentExp.organization &&
+      !dateRaw &&
+      currentExp.bullets.length === 0 &&
+      text.length <= 90
+    ) {
       const splitLoc = splitOrgAndLocation(text);
       currentExp.organization = splitLoc.organization;
       currentExp.location = splitLoc.location;
+      continue;
+    }
+
+    if (!looksLikeExperienceHeader(text)) {
+      unmappedLines.push(text);
       continue;
     }
 
@@ -846,6 +960,22 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       isLikelyContinuation(currentProj.technologies, line)
     ) {
       currentProj.technologies = `${currentProj.technologies} ${text}`.trim();
+      continue;
+    }
+
+    // Prose/action sentence without a bullet glyph under an existing project -> attach as bullet
+    if (looksLikeSentenceOrBullet(text)) {
+      if (currentProj) {
+        currentProj.bullets.push(text);
+        lastProjField = null;
+      } else {
+        unmappedLines.push(text);
+      }
+      continue;
+    }
+
+    if (!looksLikeProjectHeader(text)) {
+      unmappedLines.push(text);
       continue;
     }
 
@@ -953,9 +1083,14 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
     const hasHeaderStructure = Boolean(yearMatch || /\s+[—–]\s+/.test(main));
 
-    if (currentCert && !hasHeaderStructure && !currentCert.detail) {
+    if (currentCert && !hasHeaderStructure && !currentCert.detail && text.length <= 100) {
       currentCert.detail = text;
       lastCertField = null;
+      continue;
+    }
+
+    if (!looksLikeCertificateHeader(text)) {
+      unmappedLines.push(text);
       continue;
     }
 
@@ -1074,6 +1209,20 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     ) {
       currentExtra.bullets[currentExtra.bullets.length - 1] =
         `${currentExtra.bullets[currentExtra.bullets.length - 1]} ${text}`;
+      continue;
+    }
+
+    if (looksLikeSentenceOrBullet(text)) {
+      if (currentExtra) {
+        currentExtra.bullets.push(text);
+      } else {
+        unmappedLines.push(text);
+      }
+      continue;
+    }
+
+    if (!looksLikeExperienceHeader(text)) {
+      unmappedLines.push(text);
       continue;
     }
 
