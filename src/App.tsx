@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import sutechLogoUrl from './assets/sutech-logo.png';
 import { CareerObjectiveSection } from './components/CareerObjectiveSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CvPreview } from './components/CvPreview';
@@ -15,7 +16,11 @@ import {
 } from './components/EditorSections';
 import { exportCvAsDocx, exportCvAsPdf, exportCvAsTxt } from './exporters/download';
 import { PdfGlyphError, generatePdf } from './exporters/pdf';
-import { createExampleDraft } from './model/example';
+import {
+  EXAMPLE_PRESETS,
+  createExampleDraft,
+  type ExamplePresetId,
+} from './model/example';
 import { normalizeCV } from './model/normalize';
 import {
   clearDraftFromStorage,
@@ -28,11 +33,26 @@ import type { CVDraft, ValidationError } from './model/types';
 import { validateDraft } from './model/validation';
 
 type MobileView = 'edit' | 'preview';
-type PendingConfirm = null | { kind: 'clear' } | { kind: 'loadExample' };
+type ThemeMode = 'light' | 'dark';
+type PendingConfirm = null | { kind: 'clear' } | { kind: 'loadExample'; presetId: ExamplePresetId };
+
+const THEME_STORAGE_KEY = 'ats-cv-builder:theme:v1';
+
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // ignore unavailable storage
+  }
+  return 'light';
+}
 
 export function App() {
   const initialLoad = useMemo(() => loadSavedDraft(), []);
   const [draft, setDraft] = useState<CVDraft>(initialLoad.draft);
+  const [selectedExample, setSelectedExample] = useState<ExamplePresetId>('mohamed-ai');
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [hasAttemptedExport, setHasAttemptedExport] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>(initialLoad.message ?? '');
   const [statusTone, setStatusTone] = useState<'info' | 'success' | 'error'>(
@@ -43,6 +63,15 @@ export function App() {
   const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfPageError, setPdfPageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore unavailable storage
+    }
+  }, [theme]);
 
   const normalizedCv = useMemo(() => normalizeCV(draft), [draft]);
 
@@ -158,21 +187,23 @@ export function App() {
     setStatusMessage(result.message);
   };
 
-  const performLoadExample = () => {
-    setDraft(createExampleDraft());
+  const performLoadExample = (presetId: ExamplePresetId) => {
+    const preset = EXAMPLE_PRESETS.find((p) => p.id === presetId) ?? EXAMPLE_PRESETS[0];
+    setSelectedExample(preset.id);
+    setDraft(createExampleDraft(preset.id));
     setHasAttemptedExport(false);
     setStatusTone('info');
     setStatusMessage(
-      'Loaded example CV (Bakhom Ramzy). Contact details and placeholder dates are clearly labeled demo data—replace them with your own details before applying.',
+      `Loaded example CV (${preset.studentName} — ${preset.targetRole}). Contact details and placeholder dates are demo data—replace them with your own details before applying.`,
     );
   };
 
   const handleRequestLoadExample = () => {
     if (isDraftPopulated(draft)) {
-      setPendingConfirm({ kind: 'loadExample' });
+      setPendingConfirm({ kind: 'loadExample', presetId: selectedExample });
       return;
     }
-    performLoadExample();
+    performLoadExample(selectedExample);
   };
 
   const performClearDraft = () => {
@@ -193,6 +224,10 @@ export function App() {
     performClearDraft();
   };
 
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  };
+
   const updateDraft = (updater: (prev: CVDraft) => CVDraft) => {
     setDraft((prev) => updater(prev));
   };
@@ -203,13 +238,24 @@ export function App() {
         Skip to CV editor
       </a>
 
+      <div className="sutech-accent-bar" aria-hidden="true" />
+
       <header className="top-bar">
         <div className="top-bar-brand">
-          <h1 className="app-title">ATS CV Builder</h1>
-          <p className="app-subtitle">
-            100% browser-only CV studio for final-year students — no account, no server, no
-            tracking.
-          </p>
+          <div className="brand-logo-wrap">
+            <img
+              src={sutechLogoUrl}
+              alt="Elsewedy University of Technology — Polytechnic of Egypt"
+              className="brand-logo"
+            />
+          </div>
+          <div className="brand-copy">
+            <h1 className="app-title">ATS CV Builder</h1>
+            <p className="app-subtitle">
+              100% browser-only CV studio for final-year students — no account, no server, no
+              tracking.
+            </p>
+          </div>
         </div>
 
         <div className="top-bar-actions" role="toolbar" aria-label="CV actions">
@@ -238,14 +284,39 @@ export function App() {
             {isExporting === 'txt' ? 'Exporting Text…' : 'Export Plain Text'}
           </button>
           <span className="toolbar-divider" aria-hidden="true" />
-          <button type="button" className="btn btn-secondary" onClick={handleRequestLoadExample}>
-            Load Example
-          </button>
+          <div className="example-picker-group">
+            <label htmlFor="example-preset-select" className="sr-only">
+              Choose example student CV
+            </label>
+            <select
+              id="example-preset-select"
+              className="example-select"
+              value={selectedExample}
+              onChange={(e) => setSelectedExample(e.target.value as ExamplePresetId)}
+            >
+              {EXAMPLE_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-teal" onClick={handleRequestLoadExample}>
+              Load Example
+            </button>
+          </div>
           <button type="button" className="btn btn-secondary" onClick={handleSaveDraft}>
             Save Draft
           </button>
           <button type="button" className="btn btn-ghost-danger" onClick={handleRequestClearDraft}>
             Clear Draft
+          </button>
+          <button
+            type="button"
+            className="btn btn-theme-toggle"
+            aria-pressed={theme === 'dark'}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
           </button>
         </div>
       </header>
@@ -260,9 +331,8 @@ export function App() {
 
       {draft.isExample && (
         <div className="example-banner" role="note">
-          <strong>Example Draft Loaded:</strong> This is an illustrative sample for Bakhom Ramzy
-          with fictional contact information and demo dates. Edit or clear it before creating your
-          own CV.
+          <strong>Example Draft Loaded:</strong> This is a generic sample CV with fictional contact
+          information and demo dates. Edit or clear it before creating your own CV.
         </div>
       )}
 
@@ -399,11 +469,15 @@ export function App() {
 
       <ConfirmDialog
         open={pendingConfirm !== null}
-        title={pendingConfirm?.kind === 'clear' ? 'Clear current draft?' : 'Replace current draft with example?'}
+        title={
+          pendingConfirm?.kind === 'clear'
+            ? 'Clear current draft?'
+            : 'Replace current draft with example?'
+        }
         message={
           pendingConfirm?.kind === 'clear'
             ? 'This will clear all fields in the editor and remove any saved draft from this browser.'
-            : 'Loading the example CV will replace your current draft in the editor.'
+            : 'Loading the selected example CV will replace your current draft in the editor.'
         }
         confirmLabel={pendingConfirm?.kind === 'clear' ? 'Clear Draft' : 'Load Example'}
         onCancel={() => setPendingConfirm(null)}
@@ -413,7 +487,7 @@ export function App() {
           if (action?.kind === 'clear') {
             performClearDraft();
           } else if (action?.kind === 'loadExample') {
-            performLoadExample();
+            performLoadExample(action.presetId);
           }
         }}
       />

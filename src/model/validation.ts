@@ -197,13 +197,7 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
       message: 'Enter a valid HTTPS LinkedIn profile URL (https://www.linkedin.com/in/your-handle).',
     });
   }
-  if (!contact.githubUrl.trim()) {
-    errors.push({
-      fieldId: 'contact-githubUrl',
-      section: 'contact',
-      message: 'GitHub profile URL is required.',
-    });
-  } else if (!isValidGitHubProfileUrl(contact.githubUrl)) {
+  if (contact.githubUrl.trim() && !isValidGitHubProfileUrl(contact.githubUrl)) {
     errors.push({
       fieldId: 'contact-githubUrl',
       section: 'contact',

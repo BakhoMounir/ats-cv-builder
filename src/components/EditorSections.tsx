@@ -59,8 +59,8 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
         <span className="section-required-tag">Required</span>
       </div>
       <p className="field-hint">
-        Include only standard professional contact details. Use HTTPS links for LinkedIn, GitHub,
-        and an optional portfolio.
+        Include only standard professional contact details. Use HTTPS links for LinkedIn and
+        optional GitHub or portfolio profiles.
       </p>
 
       <div className="field-grid two-col">
@@ -75,7 +75,7 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
             aria-required="true"
             aria-invalid={Boolean(errors['contact-fullName']) || undefined}
             aria-describedby={errors['contact-fullName'] ? 'contact-fullName-error' : undefined}
-            placeholder="e.g., Bakhom Ramzy"
+            placeholder="e.g., Mohamed Ahmed"
             onChange={(e) => update('fullName', e.target.value)}
           />
           {errors['contact-fullName'] && (
@@ -117,7 +117,7 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
             aria-required="true"
             aria-invalid={Boolean(errors['contact-city']) || undefined}
             aria-describedby={errors['contact-city'] ? 'contact-city-error' : undefined}
-            placeholder="e.g., Luxor"
+            placeholder="e.g., Cairo"
             onChange={(e) => update('city', e.target.value)}
           />
           {errors['contact-city'] && (
@@ -214,14 +214,11 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
         </div>
 
         <div className="field">
-          <label htmlFor="contact-githubUrl">
-            GitHub profile URL <span className="required-star" aria-hidden="true">*</span>
-          </label>
+          <label htmlFor="contact-githubUrl">GitHub profile URL (optional)</label>
           <input
             id="contact-githubUrl"
             type="url"
             value={contact.githubUrl}
-            aria-required="true"
             aria-invalid={Boolean(errors['contact-githubUrl']) || undefined}
             aria-describedby={errors['contact-githubUrl'] ? 'contact-githubUrl-error' : undefined}
             placeholder="https://github.com/your-username"
@@ -1300,21 +1297,17 @@ interface SkillsSectionProps {
 
 export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) {
   const [techInput, setTechInput] = useState('');
-  const [interInput, setInterInput] = useState('');
 
-  const addSkill = (bucket: 'technical' | 'interpersonal', raw: string) => {
+  const addTechnicalSkill = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
-    const existing = skills[bucket];
-    const exists = existing.some((s) => s.trim().toLowerCase() === trimmed.toLowerCase());
+    const exists = skills.technical.some((s) => s.trim().toLowerCase() === trimmed.toLowerCase());
     if (!exists) {
       onChange({
-        ...skills,
-        [bucket]: [...existing, trimmed],
+        technical: [...skills.technical, trimmed],
       });
     }
-    if (bucket === 'technical') setTechInput('');
-    else setInterInput('');
+    setTechInput('');
   };
 
   return (
@@ -1324,8 +1317,8 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
         <span className="section-required-tag">At least 1 technical skill required</span>
       </div>
       <p className="field-hint">
-        List skills you can explain or demonstrate in an interview. Put the most relevant tools
-        first and show how you used your strongest skills in a project or experience bullet.
+        List technical skills you can explain or demonstrate in an interview. Put the most relevant
+        tools first and show how you used your strongest skills in a project or experience bullet.
         Duplicates are removed case-insensitively while preserving your first spelling and order.
       </p>
 
@@ -1345,14 +1338,14 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                addSkill('technical', techInput);
+                addTechnicalSkill(techInput);
               }
             }}
           />
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={() => addSkill('technical', techInput)}
+            onClick={() => addTechnicalSkill(techInput)}
           >
             Add Skill
           </button>
@@ -1375,7 +1368,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
                     disabled={idx === 0}
                     aria-label={`Move ${skill} up`}
                     onClick={() =>
-                      onChange({ ...skills, technical: moveItem(skills.technical, idx, -1) })
+                      onChange({ technical: moveItem(skills.technical, idx, -1) })
                     }
                   >
                     Move Up
@@ -1386,7 +1379,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
                     disabled={idx === skills.technical.length - 1}
                     aria-label={`Move ${skill} down`}
                     onClick={() =>
-                      onChange({ ...skills, technical: moveItem(skills.technical, idx, 1) })
+                      onChange({ technical: moveItem(skills.technical, idx, 1) })
                     }
                   >
                     Move Down
@@ -1397,87 +1390,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
                     aria-label={`Remove ${skill}`}
                     onClick={() =>
                       onChange({
-                        ...skills,
                         technical: skills.technical.filter((_, i) => i !== idx),
-                      })
-                    }
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="skill-group">
-        <label htmlFor="skills-interpersonal-input">Interpersonal skills (optional)</label>
-        <div className="skill-add-row">
-          <input
-            id="skills-interpersonal-input"
-            type="text"
-            value={interInput}
-            placeholder="e.g., Technical writing, Cross-team collaboration"
-            onChange={(e) => setInterInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addSkill('interpersonal', interInput);
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => addSkill('interpersonal', interInput)}
-          >
-            Add Skill
-          </button>
-        </div>
-
-        {skills.interpersonal.length > 0 && (
-          <ul className="skill-item-list" aria-label="Interpersonal skills list">
-            {skills.interpersonal.map((skill, idx) => (
-              <li key={`${skill}-${idx}`} className="skill-item-row">
-                <span className="skill-item-name">{skill}</span>
-                <div className="row-action-buttons">
-                  <button
-                    type="button"
-                    className="btn btn-small btn-secondary"
-                    disabled={idx === 0}
-                    aria-label={`Move ${skill} up`}
-                    onClick={() =>
-                      onChange({
-                        ...skills,
-                        interpersonal: moveItem(skills.interpersonal, idx, -1),
-                      })
-                    }
-                  >
-                    Move Up
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-secondary"
-                    disabled={idx === skills.interpersonal.length - 1}
-                    aria-label={`Move ${skill} down`}
-                    onClick={() =>
-                      onChange({
-                        ...skills,
-                        interpersonal: moveItem(skills.interpersonal, idx, 1),
-                      })
-                    }
-                  >
-                    Move Down
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-ghost-danger"
-                    aria-label={`Remove ${skill}`}
-                    onClick={() =>
-                      onChange({
-                        ...skills,
-                        interpersonal: skills.interpersonal.filter((_, i) => i !== idx),
                       })
                     }
                   >

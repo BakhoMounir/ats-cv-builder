@@ -70,8 +70,8 @@ function extractPdfTextWithPdftotext(pdfBytes: Uint8Array): string {
 describe('PDF, Word (.docx), and Plain Text (.txt) export parity', () => {
   const fonts = loadLocalFonts();
 
-  it('maintains strict content and reading-order parity for Bakhom Ramzy example CV', async () => {
-    const cv = normalizeCV(createExampleDraft());
+  it('maintains strict content and reading-order parity for Mohamed Ahmed example CV', async () => {
+    const cv = normalizeCV(createExampleDraft('mohamed-ai'));
     const txt = generatePlainText(cv);
     const docxBytes = await generateDocxBytes(cv);
     const pdfResult = await generatePdf(cv, fonts);
@@ -95,15 +95,16 @@ describe('PDF, Word (.docx), and Plain Text (.txt) export parity', () => {
 
     // Key achievements and claims verified across all formats
     for (const content of [txt, docxText, pdfText]) {
-      expect(content).toContain('Bakhom Ramzy');
+      expect(content).toContain('Mohamed Ahmed');
       expect(content).toContain('Junior AI Engineer');
-      expect(content).toContain('GPA 4.00/4.30');
+      expect(content).toContain('GPA 3.85/4.30');
       expect(content).toContain('5.04×');
       expect(content).toContain('86%');
       expect(content).toContain('0.9613 macro-F1');
       expect(content).toContain('Full merit tuition scholarship');
       expect(content).not.toContain('Illustrative example');
       expect(content).not.toContain('Supporting experience');
+      expect(content).not.toContain('Interpersonal Skills');
     }
   });
 

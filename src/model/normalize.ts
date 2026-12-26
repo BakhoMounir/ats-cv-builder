@@ -199,7 +199,6 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
 
   const skills = {
     technical: deduplicateSkills(draft.skills.technical),
-    interpersonal: deduplicateSkills(draft.skills.interpersonal),
   };
 
   const languages = draft.languages

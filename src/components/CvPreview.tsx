@@ -17,7 +17,6 @@ export function CvPreview({ cv, pdfPageCount, pdfPageError, isExample }: CvPrevi
     cv.projects.length > 0 ||
     cv.certificates.length > 0 ||
     cv.skills.technical.length > 0 ||
-    cv.skills.interpersonal.length > 0 ||
     cv.languages.length > 0 ||
     cv.extracurriculars.length > 0;
 
@@ -206,19 +205,12 @@ export function CvPreview({ cv, pdfPageCount, pdfPageError, isExample }: CvPrevi
               </section>
             )}
 
-            {(cv.skills.technical.length > 0 || cv.skills.interpersonal.length > 0) && (
+            {cv.skills.technical.length > 0 && (
               <section className="cv-section">
                 <h2 className="cv-section-heading">Skills</h2>
-                {cv.skills.technical.length > 0 && (
-                  <p className="cv-detail-line">
-                    <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
-                  </p>
-                )}
-                {cv.skills.interpersonal.length > 0 && (
-                  <p className="cv-detail-line">
-                    <strong>Interpersonal Skills:</strong> {cv.skills.interpersonal.join(', ')}
-                  </p>
-                )}
+                <p className="cv-detail-line">
+                  <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
+                </p>
               </section>
             )}
 

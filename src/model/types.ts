@@ -124,7 +124,6 @@ export interface CertificateEntry {
 
 export interface SkillsDraft {
   technical: string[];
-  interpersonal: string[];
 }
 
 export interface LanguageEntry {
@@ -232,7 +231,6 @@ export interface NormalizedCertificate {
 
 export interface NormalizedSkills {
   technical: string[];
-  interpersonal: string[];
 }
 
 export interface NormalizedLanguage {

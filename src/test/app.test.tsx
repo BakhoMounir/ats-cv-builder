@@ -23,12 +23,20 @@ describe('ATS CV Builder UI workflows', () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
-  it('loads the Bakhom Ramzy example, requires confirmation before clearing, and saves only on explicit Save Draft', async () => {
+  it('loads the Mohamed Ahmed example, supports switching presets and dark mode, and saves only on explicit Save Draft', async () => {
     const user = userEvent.setup();
     render(<App />);
 
+    // Dark theme toggle
+    const themeBtn = screen.getByRole('button', { name: /Dark Mode/i });
+    await user.click(themeBtn);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    // Interpersonal skills input is not rendered
+    expect(screen.queryByLabelText(/Interpersonal skills/i)).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Load Example/i }));
-    expect(screen.getByLabelText(/Full name/i)).toHaveValue('Bakhom Ramzy');
+    expect(screen.getByLabelText(/Full name/i)).toHaveValue('Mohamed Ahmed');
     expect(screen.getByText(/Example Draft Loaded/i)).toBeInTheDocument();
 
     // Not auto-saved until Save Draft is clicked

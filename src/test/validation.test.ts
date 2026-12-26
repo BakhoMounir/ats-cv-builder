@@ -121,19 +121,22 @@ describe('validation and normalization rules', () => {
     expect(validateDraft(draft).some((e) => e.fieldId === 'experience-0-bullet-0')).toBe(true);
   });
 
-  it('validates HTTPS LinkedIn, GitHub, optional portfolio, and rejects reversed dates', () => {
+  it('validates HTTPS LinkedIn, optional GitHub, optional portfolio, and rejects reversed dates', () => {
     const draft = createExampleDraft();
     expect(validateDraft(draft)).toEqual([]);
 
-    draft.contact.linkedinUrl = 'http://linkedin.com/in/bakhom';
+    draft.contact.linkedinUrl = 'http://linkedin.com/in/mohamed';
     expect(validateDraft(draft).some((e) => e.fieldId === 'contact-linkedinUrl')).toBe(true);
     draft.contact.linkedinUrl = 'https://www.linkedin.com/company/example';
     expect(validateDraft(draft).some((e) => e.fieldId === 'contact-linkedinUrl')).toBe(true);
-    draft.contact.linkedinUrl = 'https://www.linkedin.com/in/bakhom-ramzy-demo';
+    draft.contact.linkedinUrl = 'https://www.linkedin.com/in/mohamed-ahmed-demo';
 
+    // Empty GitHub accepted, invalid non-empty GitHub rejected
+    draft.contact.githubUrl = '';
+    expect(validateDraft(draft)).toEqual([]);
     draft.contact.githubUrl = 'https://github.com/';
     expect(validateDraft(draft).some((e) => e.fieldId === 'contact-githubUrl')).toBe(true);
-    draft.contact.githubUrl = 'https://github.com/bakhom-ramzy-demo';
+    draft.contact.githubUrl = 'https://github.com/mohamed-ahmed-demo';
 
     // Empty portfolio accepted, http portfolio rejected
     draft.contact.portfolioUrl = '';
@@ -192,7 +195,7 @@ describe('validation and normalization rules', () => {
   });
 
   it('sanitizes export filenames with safe fallback', () => {
-    expect(buildExportFilename('Bakhom Ramzy', 'pdf')).toBe('Bakhom_Ramzy_CV.pdf');
+    expect(buildExportFilename('Mohamed Ahmed', 'pdf')).toBe('Mohamed_Ahmed_CV.pdf');
     expect(buildExportFilename('José García-López', 'docx')).toBe('Jose_Garcia_Lopez_CV.docx');
     expect(buildExportFilename('   ', 'txt')).toBe('Student_CV.txt');
   });
@@ -218,7 +221,7 @@ describe('validation and normalization rules', () => {
     expect(saveDraftToStorage(example, fakeStorage).ok).toBe(true);
     const loaded = loadSavedDraft(fakeStorage);
     expect(loaded.status).toBe('loaded');
-    expect(loaded.draft.contact.fullName).toBe('Bakhom Ramzy');
+    expect(loaded.draft.contact.fullName).toBe('Mohamed Ahmed');
 
     // Malformed JSON
     map.set(STORAGE_KEY, '{not-valid-json');

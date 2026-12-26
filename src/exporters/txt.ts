@@ -98,15 +98,10 @@ export function generatePlainText(cv: NormalizedCV): string {
   }
 
   // 7. Skills
-  if (cv.skills.technical.length > 0 || cv.skills.interpersonal.length > 0) {
+  if (cv.skills.technical.length > 0) {
     lines.push('');
     lines.push('SKILLS');
-    if (cv.skills.technical.length > 0) {
-      lines.push(`Technical Skills: ${cv.skills.technical.join(', ')}`);
-    }
-    if (cv.skills.interpersonal.length > 0) {
-      lines.push(`Interpersonal Skills: ${cv.skills.interpersonal.join(', ')}`);
-    }
+    lines.push(`Technical Skills: ${cv.skills.technical.join(', ')}`);
   }
 
   // 8. Languages

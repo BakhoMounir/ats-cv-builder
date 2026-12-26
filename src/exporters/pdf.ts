@@ -118,7 +118,6 @@ function collectAllStrings(cv: NormalizedCV): string[] {
       c.credentialUrl ?? '',
     ]),
     ...cv.skills.technical,
-    ...cv.skills.interpersonal,
     ...cv.languages.flatMap((l) => [l.language, l.proficiency]),
     ...cv.extracurriculars.flatMap((ex) => [
       ex.role,
@@ -631,14 +630,9 @@ export async function generatePdf(
   }
 
   // 7. Skills
-  if (cv.skills.technical.length > 0 || cv.skills.interpersonal.length > 0) {
+  if (cv.skills.technical.length > 0) {
     drawSectionHeading('Skills');
-    if (cv.skills.technical.length > 0) {
-      drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
-    }
-    if (cv.skills.interpersonal.length > 0) {
-      drawLabeledLine('Interpersonal Skills', cv.skills.interpersonal.join(', '));
-    }
+    drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
     y -= 2;
   }
 

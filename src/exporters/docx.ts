@@ -358,16 +358,9 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
   }
 
   // 7. Skills
-  if (cv.skills.technical.length > 0 || cv.skills.interpersonal.length > 0) {
+  if (cv.skills.technical.length > 0) {
     children.push(makeSectionHeading('Skills'));
-    if (cv.skills.technical.length > 0) {
-      children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));
-    }
-    if (cv.skills.interpersonal.length > 0) {
-      children.push(
-        makeLabeledParagraph('Interpersonal Skills', cv.skills.interpersonal.join(', ')),
-      );
-    }
+    children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));
   }
 
   // 8. Languages

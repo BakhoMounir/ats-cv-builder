@@ -69,7 +69,6 @@ export function createMinimalStudentDraft(): CVDraft {
     certificates: [],
     skills: {
       technical: ['TypeScript', 'PostgreSQL', 'typescript', 'Node.js', 'SQL'],
-      interpersonal: [],
     },
     languages: [],
     extracurriculars: [],
@@ -267,7 +266,6 @@ export function createLongSyntheticDraft(): CVDraft {
         'pytest',
         'Linux',
       ],
-      interpersonal: ['Technical documentation', 'Code review collaboration', 'Peer mentoring'],
     },
     languages: [
       { id: 'syn-lang-1', language: 'Spanish', proficiency: 'Native' },
