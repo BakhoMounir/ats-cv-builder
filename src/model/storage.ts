@@ -148,6 +148,7 @@ export function createEmptyDraft(): CVDraft {
     certificates: [],
     skills: {
       technical: [],
+      categories: [],
     },
     languages: [],
     extracurriculars: [],
@@ -176,6 +177,13 @@ export function isDraftPopulated(draft: CVDraft): boolean {
   if (draft.projects.length > 0) return true;
   if (draft.noCertificatesYet || draft.certificates.length > 0) return true;
   if (draft.skills.technical.some((s) => s.trim().length > 0)) return true;
+  if (
+    (draft.skills.categories ?? []).some(
+      (c) => c.name.trim().length > 0 || c.items.some((s) => s.trim().length > 0),
+    )
+  ) {
+    return true;
+  }
   if (draft.languages.length > 0) return true;
   if (draft.extracurriculars.length > 0) return true;
   return false;
@@ -223,6 +231,9 @@ export function isValidDraftSchema(value: unknown): value is CVDraft {
   if (!Array.isArray(value.certificates)) return false;
   if (!isObject(value.skills)) return false;
   if (!isStringArray(value.skills.technical)) {
+    return false;
+  }
+  if (value.skills.categories !== undefined && !Array.isArray(value.skills.categories)) {
     return false;
   }
   if (!Array.isArray(value.languages)) return false;

@@ -129,8 +129,15 @@ export interface CertificateEntry {
   detail: string;
 }
 
+export interface SkillCategory {
+  id: string;
+  name: string;
+  items: string[];
+}
+
 export interface SkillsDraft {
   technical: string[];
+  categories?: SkillCategory[];
 }
 
 export interface LanguageEntry {
@@ -236,8 +243,15 @@ export interface NormalizedCertificate {
   credentialUrl: string | null;
 }
 
+export interface NormalizedSkillCategory {
+  id: string;
+  name: string;
+  items: string[];
+}
+
 export interface NormalizedSkills {
   technical: string[];
+  categories: NormalizedSkillCategory[];
 }
 
 export interface NormalizedLanguage {

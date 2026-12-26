@@ -360,10 +360,24 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     });
   }
 
-  // 7. Skills
-  if (cv.skills.technical.length > 0) {
-    children.push(makeSectionHeading('Skills'));
-    children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));
+  // 7. Technical Skills
+  if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
+    children.push(makeSectionHeading('Technical Skills'));
+    if (cv.skills.categories.length > 0) {
+      cv.skills.categories.forEach((cat) => {
+        const joined = cat.items.join(', ');
+        if (cat.name) {
+          children.push(makeLabeledParagraph(cat.name, joined));
+        } else {
+          children.push(makeBodyParagraph(joined));
+        }
+      });
+      if (cv.skills.technical.length > 0) {
+        children.push(makeLabeledParagraph('Additional', cv.skills.technical.join(', ')));
+      }
+    } else {
+      children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));
+    }
   }
 
   // 8. Languages

@@ -103,7 +103,13 @@ export function ImportCvModal({
   const enterReview = (result: ParsedImportResult) => {
     setParsed(result);
     setReviewedDraft(result.proposed);
-    setSkillsText(result.proposed.skills.technical.join(', '));
+    const categoryLines = (result.proposed.skills.categories ?? [])
+      .filter((c) => c.items.length > 0)
+      .map((c) => (c.name ? `${c.name}: ${c.items.join(', ')}` : c.items.join(', ')));
+    if (result.proposed.skills.technical.length > 0) {
+      categoryLines.push(result.proposed.skills.technical.join(', '));
+    }
+    setSkillsText(categoryLines.join('\n'));
     const dupes = findDuplicateEntryIds(existingDraft, result.proposed);
     const initialIncluded = new Set<string>();
     for (const id of collectAllProposedEntryIds(result.proposed)) {
@@ -178,15 +184,40 @@ export function ImportCvModal({
     if (!reviewedDraft) return;
     if (existingPopulated && mergeMode === 'replace' && !confirmReplace) return;
 
+    const parsedCategories: NonNullable<CVDraft['skills']['categories']> = [];
+    const parsedFlat: string[] = [];
+    for (const rawLine of skillsText.split('\n')) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const match = line.match(/^([^,;—–:]{2,45})\s*(?:—|–|:)\s+(.+)$/);
+      if (match) {
+        const name = match[1].trim();
+        const items = deduplicateSkills(
+          match[2]
+            .split(/[,;]+/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        );
+        if (items.length > 0) {
+          parsedCategories.push({
+            id: `imp-skill-cat-${parsedCategories.length + 1}`,
+            name,
+            items,
+          });
+        }
+      } else {
+        for (const s of line.split(/[,;]+/)) {
+          const clean = s.trim();
+          if (clean) parsedFlat.push(clean);
+        }
+      }
+    }
+
     const finalReviewed: CVDraft = {
       ...reviewedDraft,
       skills: {
-        technical: deduplicateSkills(
-          skillsText
-            .split(/[,;\n]+/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-        ),
+        technical: deduplicateSkills(parsedFlat),
+        categories: parsedCategories,
       },
     };
 
@@ -1010,10 +1041,12 @@ export function ImportCvModal({
                 <h3>7. Technical Skills</h3>
                 {needsReviewBadge('skills-technical')}
                 <div className="field">
-                  <label htmlFor="imp-skills">Technical skills (comma-separated)</label>
-                  <input
+                  <label htmlFor="imp-skills">
+                    Technical skills (one <code>Category: skill1, skill2</code> per line, or comma-separated)
+                  </label>
+                  <textarea
                     id="imp-skills"
-                    type="text"
+                    rows={4}
                     value={skillsText}
                     onChange={(e) => setSkillsText(e.target.value)}
                   />

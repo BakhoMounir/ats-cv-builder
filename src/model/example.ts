@@ -129,7 +129,19 @@ export function createExampleDraft(presetId: ExamplePresetId = 'mohamed-ai'): CV
         },
       ],
       skills: {
-        technical: ['TypeScript', 'JavaScript', 'React', 'Node.js', 'PostgreSQL', 'SQL', 'Git', 'REST APIs'],
+        technical: [],
+        categories: [
+          {
+            id: 'example-sara-skill-1',
+            name: 'Languages & Web',
+            items: ['TypeScript', 'JavaScript', 'React', 'Node.js', 'REST APIs'],
+          },
+          {
+            id: 'example-sara-skill-2',
+            name: 'Databases & Tooling',
+            items: ['PostgreSQL', 'SQL', 'Git', 'automated API testing'],
+          },
+        ],
       },
       languages: [
         { id: 'example-sara-lang-1', language: 'Arabic', proficiency: 'Native' },
@@ -224,7 +236,19 @@ export function createExampleDraft(presetId: ExamplePresetId = 'mohamed-ai'): CV
       noCertificatesYet: true,
       certificates: [],
       skills: {
-        technical: ['SQL', 'Python', 'pandas', 'Power BI', 'Excel', 'Data Cleaning', 'Statistical Analysis'],
+        technical: [],
+        categories: [
+          {
+            id: 'example-omar-skill-1',
+            name: 'Programming & Data',
+            items: ['SQL', 'Python', 'pandas', 'Data Cleaning', 'Statistical Analysis'],
+          },
+          {
+            id: 'example-omar-skill-2',
+            name: 'BI & Reporting',
+            items: ['Power BI', 'Excel'],
+          },
+        ],
       },
       languages: [
         { id: 'example-omar-lang-1', language: 'Arabic', proficiency: 'Native' },
@@ -347,14 +371,23 @@ export function createExampleDraft(presetId: ExamplePresetId = 'mohamed-ai'): CV
       },
     ],
     skills: {
-      technical: [
-        'Python',
-        'PyTorch',
-        'scikit-learn',
-        'SQL',
-        'Git',
-        'model evaluation',
-        'inference benchmarking',
+      technical: [],
+      categories: [
+        {
+          id: 'example-mohamed-skill-1',
+          name: 'Programming and data',
+          items: ['Python', 'SQL', 'pandas', 'NumPy', 'PostgreSQL'],
+        },
+        {
+          id: 'example-mohamed-skill-2',
+          name: 'Machine learning',
+          items: ['PyTorch', 'scikit-learn', 'model evaluation', 'inference benchmarking'],
+        },
+        {
+          id: 'example-mohamed-skill-3',
+          name: 'Development and tooling',
+          items: ['Git', 'Linux', 'pytest'],
+        },
       ],
     },
     languages: [],

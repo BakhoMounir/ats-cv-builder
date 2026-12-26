@@ -307,9 +307,16 @@ describe('CV import extractors, parser, and merge logic', () => {
     expect(result.proposed.experience[1].startMonth).toBe('10');
     expect(result.proposed.experience[1].endMonth).toBe('05');
 
-    expect(result.proposed.skills.technical).toContain('Python');
-    expect(result.proposed.skills.technical).toContain('PyTorch');
-    expect(result.proposed.skills.technical).not.toContain('Programming and data analysis');
+    const allImportedSkills = [
+      ...result.proposed.skills.technical,
+      ...(result.proposed.skills.categories ?? []).flatMap((c) => c.items),
+    ];
+    expect(allImportedSkills).toContain('Python');
+    expect(allImportedSkills).toContain('PyTorch');
+    expect(allImportedSkills).not.toContain('Programming and data analysis');
+    expect((result.proposed.skills.categories ?? []).map((c) => c.name)).toContain(
+      'Programming and data analysis',
+    );
 
     expect(result.proposed.languages).toEqual([
       expect.objectContaining({ language: 'Arabic', proficiency: 'Native' }),

@@ -204,8 +204,17 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
           };
         });
 
+  const normalizedCategories = (draft.skills.categories ?? [])
+    .map((cat) => ({
+      id: cat.id,
+      name: cat.name.trim(),
+      items: deduplicateSkills(cat.items),
+    }))
+    .filter((cat) => cat.items.length > 0);
+
   const skills = {
     technical: deduplicateSkills(draft.skills.technical),
+    categories: normalizedCategories,
   };
 
   const languages = draft.languages

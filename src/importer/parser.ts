@@ -1254,16 +1254,49 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   // --- 7. Skills ---
   const skillLines = buckets.skills.map((l) => l.text.trim()).filter(Boolean);
   const rawSkills: string[] = [];
+  const parsedCategories: NonNullable<CVDraft['skills']['categories']> = [];
+  const genericSkillPrefixRe = /^(?:technical\s+skills?|skills?|additional|other)$/i;
+
   for (const line of skillLines) {
-    const stripped = line.replace(/^[^,;—–:]{2,45}\s*(?:—|–|:)\s+/, '').trim();
-    if (!stripped) continue;
-    for (const part of stripped.split(/\s*[,;|•]\s*/)) {
+    const labelMatch = line.match(/^([^,;—–:]{2,45})\s*(?:—|–|:)\s+(.+)$/);
+    if (labelMatch) {
+      const catName = labelMatch[1].trim();
+      const rest = labelMatch[2].trim();
+      const items = deduplicateSkills(
+        rest
+          .split(/\s*[,;|•]\s*/)
+          .map((p) => p.trim())
+          .filter(Boolean),
+      );
+      if (items.length === 0) continue;
+      if (genericSkillPrefixRe.test(catName)) {
+        rawSkills.push(...items);
+      } else {
+        const existingCat = parsedCategories.find(
+          (c) => c.name.toLowerCase() === catName.toLowerCase(),
+        );
+        if (existingCat) {
+          existingCat.items = deduplicateSkills([...existingCat.items, ...items]);
+        } else {
+          parsedCategories.push({
+            id: createEntryId('imp-skill-cat'),
+            name: catName,
+            items,
+          });
+        }
+      }
+      continue;
+    }
+
+    for (const part of line.split(/\s*[,;|•]\s*/)) {
       const cleaned = part.trim();
       if (cleaned) rawSkills.push(cleaned);
     }
   }
+
+  draft.skills.categories = parsedCategories;
   draft.skills.technical = deduplicateSkills(rawSkills);
-  if (draft.skills.technical.length === 0) {
+  if (draft.skills.categories.length === 0 && draft.skills.technical.length === 0) {
     needsReview['skills-technical'] = 'No technical skills were detected—please add at least one.';
   }
 

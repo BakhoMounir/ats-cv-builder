@@ -99,6 +99,13 @@ export function applyImportedDraft(
       certificates: includedCert,
       skills: {
         technical: deduplicateSkills(reviewed.skills.technical),
+        categories: (reviewed.skills.categories ?? [])
+          .map((cat) => ({
+            ...cat,
+            name: cat.name.trim(),
+            items: deduplicateSkills(cat.items),
+          }))
+          .filter((cat) => cat.items.length > 0),
       },
       languages: includedLang,
       extracurriculars: includedExtra,
@@ -155,6 +162,26 @@ export function applyImportedDraft(
     certificates: [...existing.certificates, ...newCert],
     skills: {
       technical: deduplicateSkills([...existing.skills.technical, ...reviewed.skills.technical]),
+      categories: (() => {
+        const merged = (existing.skills.categories ?? []).map((cat) => ({
+          ...cat,
+          items: deduplicateSkills(cat.items),
+        }));
+        for (const incoming of reviewed.skills.categories ?? []) {
+          const cleanName = incoming.name.trim();
+          const cleanItems = deduplicateSkills(incoming.items);
+          if (cleanItems.length === 0) continue;
+          const match = merged.find(
+            (c) => c.name.trim().toLowerCase() === cleanName.toLowerCase(),
+          );
+          if (match) {
+            match.items = deduplicateSkills([...match.items, ...cleanItems]);
+          } else {
+            merged.push({ ...incoming, name: cleanName, items: cleanItems });
+          }
+        }
+        return merged;
+      })(),
     },
     languages: [...existing.languages, ...newLang],
     extracurriculars: [...existing.extracurriculars, ...newExtra],

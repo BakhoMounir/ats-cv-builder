@@ -1420,8 +1420,128 @@ interface SkillsSectionProps {
   onChange: (next: CVDraft['skills']) => void;
 }
 
+function SkillCategoryRow({
+  category,
+  index,
+  total,
+  onChangeName,
+  onChangeItems,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+}: {
+  category: NonNullable<CVDraft['skills']['categories']>[number];
+  index: number;
+  total: number;
+  onChangeName: (name: string) => void;
+  onChangeItems: (items: string[]) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onRemove: () => void;
+}) {
+  const joinedFromProps = category.items.join(', ');
+  const [rawText, setRawText] = useState(joinedFromProps);
+  const [lastSyncedJoined, setLastSyncedJoined] = useState(joinedFromProps);
+
+  if (joinedFromProps !== lastSyncedJoined) {
+    const parsedLocal = rawText
+      .split(/[,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(', ');
+    if (parsedLocal !== joinedFromProps) {
+      setRawText(joinedFromProps);
+    }
+    setLastSyncedJoined(joinedFromProps);
+  }
+
+  return (
+    <div className="entry-card">
+      <div className="entry-card-header">
+        <strong>Skill Category #{index + 1}</strong>
+        <div className="row-action-buttons">
+          <button
+            type="button"
+            className="btn btn-small btn-secondary"
+            disabled={index === 0}
+            aria-label={`Move skill category ${index + 1} up`}
+            onClick={onMoveUp}
+          >
+            Move Up
+          </button>
+          <button
+            type="button"
+            className="btn btn-small btn-secondary"
+            disabled={index === total - 1}
+            aria-label={`Move skill category ${index + 1} down`}
+            onClick={onMoveDown}
+          >
+            Move Down
+          </button>
+          <button
+            type="button"
+            className="btn btn-small btn-ghost-danger"
+            aria-label={`Remove skill category ${index + 1}`}
+            onClick={onRemove}
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+      <div className="field-grid">
+        <div className="field">
+          <label htmlFor={`skills-category-${index}-name`}>Category name</label>
+          <input
+            id={`skills-category-${index}-name`}
+            type="text"
+            value={category.name}
+            placeholder="e.g., Programming and data, Machine learning, Cloud and infrastructure"
+            onChange={(e) => onChangeName(e.target.value)}
+          />
+        </div>
+        <div className="field field-full">
+          <label htmlFor={`skills-category-${index}-items`}>Skills (comma-separated)</label>
+          <input
+            id={`skills-category-${index}-items`}
+            type="text"
+            value={rawText}
+            placeholder="e.g., Python, SQL, C++, JavaScript, pandas, NumPy, PostgreSQL"
+            onChange={(e) => {
+              const nextRaw = e.target.value;
+              setRawText(nextRaw);
+              const parsed = nextRaw
+                .split(/[,;]+/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+              setLastSyncedJoined(parsed.join(', '));
+              onChangeItems(parsed);
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) {
   const [techInput, setTechInput] = useState('');
+  const categories = skills.categories ?? [];
+
+  const addCategory = () => {
+    const id = `skill-cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    onChange({
+      ...skills,
+      categories: [...categories, { id, name: '', items: [] }],
+    });
+  };
+
+  const updateCategory = (
+    idx: number,
+    patch: Partial<NonNullable<CVDraft['skills']['categories']>[number]>,
+  ) => {
+    const next = categories.map((cat, i) => (i === idx ? { ...cat, ...patch } : cat));
+    onChange({ ...skills, categories: next });
+  };
 
   const addTechnicalSkill = (raw: string) => {
     const trimmed = raw.trim();
@@ -1429,6 +1549,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
     const exists = skills.technical.some((s) => s.trim().toLowerCase() === trimmed.toLowerCase());
     if (!exists) {
       onChange({
+        ...skills,
         technical: [...skills.technical, trimmed],
       });
     }
@@ -1438,25 +1559,64 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
   return (
     <section className="editor-section" aria-labelledby="section-heading-skills">
       <div className="section-header-row">
-        <h2 id="section-heading-skills">7. Skills</h2>
+        <h2 id="section-heading-skills">7. Technical Skills</h2>
         <span className="section-required-tag">At least 1 technical skill required</span>
       </div>
       <p className="field-hint">
-        List technical skills you can explain or demonstrate in an interview. Put the most relevant
-        tools first and show how you used your strongest skills in a project or experience bullet.
-        Duplicates are removed case-insensitively while preserving your first spelling and order.
+        Group your technical skills into clear categories (for example: <em>Programming and data</em>,{' '}
+        <em>Machine learning</em>, <em>Generative AI</em>, <em>Cloud and infrastructure</em>,{' '}
+        <em>Development and testing</em>) to make your CV easy for recruiters to scan. Put the most
+        relevant tools first.
       </p>
 
       <div className="skill-group">
+        {categories.map((cat, idx) => (
+          <SkillCategoryRow
+            key={cat.id}
+            category={cat}
+            index={idx}
+            total={categories.length}
+            onChangeName={(name) => updateCategory(idx, { name })}
+            onChangeItems={(items) => updateCategory(idx, { items })}
+            onMoveUp={() =>
+              onChange({ ...skills, categories: moveItem(categories, idx, -1) })
+            }
+            onMoveDown={() =>
+              onChange({ ...skills, categories: moveItem(categories, idx, 1) })
+            }
+            onRemove={() =>
+              onChange({
+                ...skills,
+                categories: categories.filter((_, i) => i !== idx),
+              })
+            }
+          />
+        ))}
+
+        <div className="section-add-row">
+          <button type="button" className="btn btn-secondary" onClick={addCategory}>
+            + Add Skill Category
+          </button>
+        </div>
+      </div>
+
+      <div className="skill-group">
         <label htmlFor="skills-technical-input">
-          Technical skills <span className="required-star" aria-hidden="true">*</span>
+          {categories.length > 0
+            ? 'Additional uncategorized skills (optional)'
+            : 'Or add individual technical skills'}{' '}
+          {categories.length === 0 && (
+            <span className="required-star" aria-hidden="true">
+              *
+            </span>
+          )}
         </label>
         <div className="skill-add-row">
           <input
             id="skills-technical-input"
             type="text"
             value={techInput}
-            aria-required="true"
+            aria-required={categories.length === 0 ? 'true' : undefined}
             aria-invalid={Boolean(errors['skills-technical-input']) || undefined}
             placeholder="e.g., Python, PyTorch, SQL"
             onChange={(e) => setTechInput(e.target.value)}
@@ -1493,7 +1653,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
                     disabled={idx === 0}
                     aria-label={`Move ${skill} up`}
                     onClick={() =>
-                      onChange({ technical: moveItem(skills.technical, idx, -1) })
+                      onChange({ ...skills, technical: moveItem(skills.technical, idx, -1) })
                     }
                   >
                     Move Up
@@ -1504,7 +1664,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
                     disabled={idx === skills.technical.length - 1}
                     aria-label={`Move ${skill} down`}
                     onClick={() =>
-                      onChange({ technical: moveItem(skills.technical, idx, 1) })
+                      onChange({ ...skills, technical: moveItem(skills.technical, idx, 1) })
                     }
                   >
                     Move Down
@@ -1515,6 +1675,7 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
                     aria-label={`Remove ${skill}`}
                     onClick={() =>
                       onChange({
+                        ...skills,
                         technical: skills.technical.filter((_, i) => i !== idx),
                       })
                     }

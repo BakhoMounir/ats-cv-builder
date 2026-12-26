@@ -537,9 +537,12 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
     });
   }
 
-  // 7. Skills
+  // 7. Technical Skills
   const nonEmptyTechnical = draft.skills.technical.filter((s) => s.trim().length > 0);
-  if (nonEmptyTechnical.length === 0) {
+  const nonEmptyCategorySkills = (draft.skills.categories ?? []).flatMap((c) =>
+    c.items.filter((s) => s.trim().length > 0),
+  );
+  if (nonEmptyTechnical.length === 0 && nonEmptyCategorySkills.length === 0) {
     errors.push({
       fieldId: 'skills-technical-input',
       section: 'skills',

@@ -97,11 +97,21 @@ export function generatePlainText(cv: NormalizedCV): string {
     });
   }
 
-  // 7. Skills
-  if (cv.skills.technical.length > 0) {
+  // 7. Technical Skills
+  if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
     lines.push('');
-    lines.push('SKILLS');
-    lines.push(`Technical Skills: ${cv.skills.technical.join(', ')}`);
+    lines.push('TECHNICAL SKILLS');
+    if (cv.skills.categories.length > 0) {
+      cv.skills.categories.forEach((cat) => {
+        const joined = cat.items.join(', ');
+        lines.push(cat.name ? `${cat.name}: ${joined}` : joined);
+      });
+      if (cv.skills.technical.length > 0) {
+        lines.push(`Additional: ${cv.skills.technical.join(', ')}`);
+      }
+    } else {
+      lines.push(`Technical Skills: ${cv.skills.technical.join(', ')}`);
+    }
   }
 
   // 8. Languages

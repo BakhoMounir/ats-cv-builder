@@ -40,6 +40,7 @@ export function CvPreview({
     cv.experience.length > 0 ||
     cv.projects.length > 0 ||
     cv.certificates.length > 0 ||
+    cv.skills.categories.length > 0 ||
     cv.skills.technical.length > 0 ||
     cv.languages.length > 0 ||
     cv.extracurriculars.length > 0;
@@ -414,14 +415,44 @@ export function CvPreview({
               </section>
             )}
 
-            {cv.skills.technical.length > 0 && (
+            {(cv.skills.categories.length > 0 || cv.skills.technical.length > 0) && (
               <section className="cv-section">
-                <h2 className="cv-section-heading">Skills</h2>
-                <p className="cv-detail-line">
-                  <span {...jumpProps('skills-technical-input', 'Technical Skills')}>
-                    <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
-                  </span>
-                </p>
+                <h2 className="cv-section-heading">Technical Skills</h2>
+                {cv.skills.categories.length > 0 ? (
+                  <>
+                    {cv.skills.categories.map((cat, idx) => (
+                      <p key={cat.id} className="cv-detail-line">
+                        <span
+                          {...jumpProps(
+                            `skills-category-${idx}-items`,
+                            cat.name || `Skill category #${idx + 1}`,
+                          )}
+                        >
+                          {cat.name ? (
+                            <>
+                              <strong>{cat.name}:</strong> {cat.items.join(', ')}
+                            </>
+                          ) : (
+                            cat.items.join(', ')
+                          )}
+                        </span>
+                      </p>
+                    ))}
+                    {cv.skills.technical.length > 0 && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps('skills-technical-input', 'Additional Skills')}>
+                          <strong>Additional:</strong> {cv.skills.technical.join(', ')}
+                        </span>
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="cv-detail-line">
+                    <span {...jumpProps('skills-technical-input', 'Technical Skills')}>
+                      <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
+                    </span>
+                  </p>
+                )}
               </section>
             )}
 

@@ -151,6 +151,7 @@ function collectAllStrings(cv: NormalizedCV): string[] {
       c.detail ?? '',
       c.credentialUrl ?? '',
     ]),
+    ...cv.skills.categories.flatMap((c) => [c.name, ...c.items]),
     ...cv.skills.technical,
     ...cv.languages.flatMap((l) => [l.language, l.proficiency]),
     ...cv.extracurriculars.flatMap((ex) => [
@@ -550,23 +551,24 @@ export async function generatePdf(
       page.drawText(line, { x: xStart, y, size, font, color });
       return;
     }
-    const wordsWidth = words.reduce((sum, w) => sum + font.widthOfTextAtSize(w, size), 0);
+    const wordWidths = words.map((w) => font.widthOfTextAtSize(w, size));
+    const wordsWidth = wordWidths.reduce((sum, w) => sum + w, 0);
     const spaceCount = words.length - 1;
     const extraTotal = maxWidth - wordsWidth;
     const baseSpace = font.widthOfTextAtSize(' ', size);
-    const justifiedSpace = extraTotal / spaceCount;
 
-    // Avoid huge rivers of whitespace on lines with very long unbreakable tokens
-    if (justifiedSpace <= baseSpace || justifiedSpace > baseSpace * 3.2) {
+    if (extraTotal <= baseSpace * spaceCount) {
       page.drawText(line, { x: xStart, y, size, font, color });
       return;
     }
 
+    const justifiedSpace = extraTotal / spaceCount;
     let cursorX = xStart;
     for (let i = 0; i < words.length; i += 1) {
-      const word = words[i];
-      page.drawText(word, { x: cursorX, y, size, font, color });
-      cursorX += font.widthOfTextAtSize(word, size) + justifiedSpace;
+      const isFinalWord = i === words.length - 1;
+      const drawX = isFinalWord ? xStart + maxWidth - wordWidths[i] : cursorX;
+      page.drawText(words[i], { x: drawX, y, size, font, color });
+      cursorX += wordWidths[i] + justifiedSpace;
     }
   };
 
@@ -587,8 +589,50 @@ export async function generatePdf(
   };
 
   const drawLabeledLine = (label: string, value: string) => {
-    const full = `${label}: ${value}`;
-    const lines = wrapText(full, regular, BODY_SIZE, CONTENT_WIDTH);
+    const prefix = `${label}: `;
+    const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE);
+    const firstLineMaxW = Math.max(40, CONTENT_WIDTH - prefixW);
+
+    // Wrap value accounting for the bold prefix on line 0
+    const words = value.trim().split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let currentLine = '';
+    let isFirstLine = true;
+
+    for (const word of words) {
+      const limit = isFirstLine ? firstLineMaxW : CONTENT_WIDTH;
+      const wordW = regular.widthOfTextAtSize(word, BODY_SIZE);
+      if (wordW > limit) {
+        if (currentLine) {
+          lines.push(currentLine);
+          currentLine = '';
+          isFirstLine = false;
+        }
+        const broken = breakLongToken(word, regular, BODY_SIZE, isFirstLine ? firstLineMaxW : CONTENT_WIDTH);
+        for (let i = 0; i < broken.length; i += 1) {
+          if (i < broken.length - 1) {
+            lines.push(broken[i]);
+            isFirstLine = false;
+          } else {
+            currentLine = broken[i];
+          }
+        }
+        continue;
+      }
+
+      const candidate = currentLine ? `${currentLine} ${word}` : word;
+      if (regular.widthOfTextAtSize(candidate, BODY_SIZE) <= limit) {
+        currentLine = candidate;
+      } else {
+        lines.push(currentLine);
+        currentLine = word;
+        isFirstLine = false;
+      }
+    }
+    if (currentLine || lines.length === 0) {
+      lines.push(currentLine);
+    }
+
     let startPage = currentPageNumber;
     let started = false;
     lines.forEach((line, index) => {
@@ -599,13 +643,10 @@ export async function generatePdf(
       }
       const isLast = index === lines.length - 1;
       if (index === 0) {
-        const prefix = `${label}: `;
-        const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE);
-        const rest = line.slice(prefix.length);
         page.drawText(prefix, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
-        if (rest) {
+        if (line) {
           drawJustifiedLine(
-            rest,
+            line,
             MARGIN_X + prefixW,
             CONTENT_WIDTH - prefixW,
             regular,
@@ -873,20 +914,56 @@ export async function generatePdf(
     y -= 2;
   }
 
-  // 7. Skills
-  if (cv.skills.technical.length > 0) {
-    drawSectionHeading('Skills');
-    const m = drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
-    layoutItems.push({
-      id: 'skills-technical',
-      fieldId: 'skills-technical-input',
-      section: 'skills',
-      kind: 'skills',
-      startPage: m.startPage,
-      endPage: m.endPage,
-      lineCount: m.lineCount,
-      excerpt: makeExcerpt(cv.skills.technical.join(', ')),
-    });
+  // 7. Technical Skills
+  if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
+    drawSectionHeading('Technical Skills');
+    if (cv.skills.categories.length > 0) {
+      cv.skills.categories.forEach((cat, idx) => {
+        const joined = cat.items.join(', ');
+        const m = cat.name
+          ? drawLabeledLine(cat.name, joined)
+          : drawParagraph(joined);
+        layoutItems.push({
+          id: `skills-category-${idx}`,
+          fieldId: `skills-category-${idx}-items`,
+          section: 'skills',
+          entryId: cat.id,
+          entryIndex: idx,
+          entryTitle: cat.name || `Category #${idx + 1}`,
+          kind: 'skills',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(cat.name ? `${cat.name}: ${joined}` : joined),
+        });
+      });
+      if (cv.skills.technical.length > 0) {
+        const joined = cv.skills.technical.join(', ');
+        const m = drawLabeledLine('Additional', joined);
+        layoutItems.push({
+          id: 'skills-technical',
+          fieldId: 'skills-technical-input',
+          section: 'skills',
+          kind: 'skills',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(joined),
+        });
+      }
+    } else {
+      const m = drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
+      layoutItems.push({
+        id: 'skills-technical',
+        fieldId: 'skills-technical-input',
+        section: 'skills',
+        kind: 'skills',
+        startPage: m.startPage,
+        endPage: m.endPage,
+        lineCount: m.lineCount,
+        excerpt: makeExcerpt(cv.skills.technical.join(', ')),
+      });
+    }
     y -= 2;
   }
 
