@@ -120,4 +120,17 @@ describe('ATS CV Builder UI workflows', () => {
     expect(document.getElementById('experience-0-bullet-0')).toHaveValue(b2Before);
     expect(document.getElementById('experience-0-bullet-1')).toHaveValue(b1Before);
   });
+
+  it('jumps to and focuses the matching editor field when clicking an item in the live CV preview', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await loadMohamedExample(user);
+    const preview = screen.getByRole('article', { name: /CV live preview/i });
+    const nameTarget = within(preview).getByRole('button', { name: 'Mohamed Ahmed' });
+    await user.click(nameTarget);
+
+    await new Promise((r) => window.requestAnimationFrame(r));
+    expect(document.activeElement?.id).toBe('contact-fullName');
+  });
 });

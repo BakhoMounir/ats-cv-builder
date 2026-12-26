@@ -192,6 +192,12 @@ export function App() {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
         el.focus();
+        el.classList.remove('field-flash-highlight');
+        void el.offsetWidth;
+        el.classList.add('field-flash-highlight');
+        window.setTimeout(() => {
+          el.classList.remove('field-flash-highlight');
+        }, 1200);
       }
     });
   }, []);

@@ -159,6 +159,23 @@
   margin-bottom: 2px;
 }
 
+.cv-jump-target {
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cv-jump-target:hover {
+  background-color: rgba(0, 155, 168, 0.13);
+  box-shadow: 0 0 0 2px rgba(0, 155, 168, 0.18);
+}
+
+.cv-jump-target:focus-visible {
+  outline: 2px solid #009ba8;
+  outline-offset: 2px;
+  background-color: rgba(0, 155, 168, 0.14);
+}
+
 @media (max-width: 640px) {
   .cv-sheet {
     padding: 20px 16px;
