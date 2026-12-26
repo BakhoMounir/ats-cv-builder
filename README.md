@@ -1,44 +1,122 @@
+<div align="center">
+
+<img src="src/assets/sutech-logo.png" alt="Elsewedy University of Technology — Polytechnic of Egypt" width="240" />
+
 # ATS CV Builder
 
-A 100% browser-only, static web application that helps final-year university students create an English-language, ATS-friendly CV for their first full-time job.
+**A 100% browser-only, ATS-friendly CV studio for university students.**  
+Build, import, refine, and export synchronized **PDF**, **Word (`.docx`)**, and **Plain Text (`.txt`)** CVs—with real A4 pagination, Overleaf-style click-to-edit preview, and built-in writing guidance.
 
-All editing, validation, previewing, and file generation run locally in the browser. It exports three synchronized files from one normalized CV model:
+[![Live Site](https://img.shields.io/badge/Live%20App-bakhomounir.github.io%2Fats--cv--builder-009ea8?style=for-the-badge&logo=githubpages&logoColor=white)](https://bakhomounir.github.io/ats-cv-builder/)
+[![React + TypeScript](https://img.shields.io/badge/React%2019%20%2B%20TypeScript-61dafb?style=for-the-badge&logo=react&logoColor=0f172a)](#tech-stack)
+[![Vite](https://img.shields.io/badge/Vite%206-646cff?style=for-the-badge&logo=vite&logoColor=white)](#local-setup)
+[![Privacy](https://img.shields.io/badge/CV%20Data-100%25%20Browser--Only-ff5a52?style=for-the-badge)](#privacy--architecture)
 
-- **Selectable-text PDF (`.pdf`)** — A4 portrait with bundled SIL OFL Liberation Sans fonts, explicit text wrapping, pagination, and clickable HTTPS link annotations.
-- **Editable Word document (`.docx`)** — A4 portrait Office Open XML using built-in heading styles, native bullet lists, paragraph borders, and clickable HTTPS hyperlinks (no tables, text boxes, or remote assets).
-- **UTF-8 Plain Text (`.txt`)** — Predictable line endings, standard headings, plain-text bullets, and visible URLs in the same reading order.
+**[Open ATS CV Builder →](https://bakhomounir.github.io/ats-cv-builder/)** · **[Student CV Reviewer Skill →](skills/review-student-cv)** · **[Local Setup →](#local-setup)**
+
+</div>
+
+---
+
+## Why ATS CV Builder?
+
+Most student CVs get tripped up by multi-column templates, decorative graphics, vague bullets, or spilling onto a third page. **ATS CV Builder** enforces clean, recruiter-ready formatting from a single normalized CV model so your **PDF**, **Word**, and **Plain Text** exports always match—down to the section order, GPA rules, bullet order, and clickable HTTPS links.
+
+---
+
+## Recommended Workflow
+
+```mermaid
+flowchart LR
+    A["1. Review Existing CV<br/>(Optional: review-student-cv skill)"] --> B["2. Import cv-revised.md<br/>or PDF / DOCX / TXT"]
+    B --> C["3. Polish in Studio<br/>Click-to-Edit & 2-Page Check"]
+    C --> D["4. Export Synchronized<br/>.pdf · .docx · .txt"]
+```
+
+1. **Start fast:** Either run the bundled [**Student CV Reviewer (`review-student-cv`)**](skills/review-student-cv) skill on your existing CV to generate `cv-revised.md`, upload an existing `.pdf`/`.docx`/`.txt`, or start from scratch.
+2. **Refine interactively:** Click any element in the live A4 preview (Overleaf-style) to jump directly to its editor field, follow the inline bullet-writing guidance, and keep your CV within **1–2 A4 pages**.
+3. **Export everywhere:** Download a selectable-text **PDF**, editable **Word (`.docx`)**, and UTF-8 **Plain Text (`.txt`)**—all generated locally in your browser.
+
+---
+
+## Key Features
+
+| Feature | What It Does |
+| --- | --- |
+| **3 Synchronized Exports** | Generates **A4 PDF** (selectable text, bundled Liberation Sans fonts, clickable HTTPS links), **Word `.docx`** (native headings, native bullet lists, zero tables/text boxes), and **UTF-8 `.txt`** from one normalized model. |
+| **Real A4 2-Page Enforcement** | Measures length with the actual A4 PDF renderer. Allows 1–2 pages, blocks 3+ page exports, and opens a **"What to Shorten"** panel with jump-to-field links pointing to overflow bullets. |
+| **100% Local CV Import** | Imports `.pdf` (PDF.js), `.docx` (JSZip XML), `.md` (`cv-revised.md`), `.txt`, or **Paste CV text** locally in the browser with editable review, `"Needs review"` flags, unmapped text viewer, and **Fill** vs **Replace** merge modes. |
+| **Overleaf-Style Click-to-Edit** | Click your name, contact links, bullets, education, projects, or skills directly in the live CV preview to scroll to and highlight the matching form input. |
+| **Built-In Writing Guidance** | Guided Career Objective builder, vague-phrase suggestions, key (3–5 bullets) vs. supporting (1–2 bullets) experience counts, GPA visibility rules (`>= 3.00` shown with original scale), and optional extra links (Google Scholar, Kaggle, ORCID, etc.). |
+| **SUTECH Theme & Examples** | Dark mode by default with light mode toggle, SUTECH color palette, keyboard-accessible reordering, and 3 generic student example presets. |
+
+---
+
+## Student CV Reviewer Skill
+
+[**`skills/review-student-cv`**](skills/review-student-cv) is an optional companion skill for **ChatGPT** and **Claude** that audits a student CV PDF and produces:
+- A clean Markdown transcription
+- A prioritized, evidence-first review (with exact shortening advice if the CV exceeds 2 pages)
+- A ready-to-import **`cv-revised.md`** file
+
+### How to Install the Skill
+1. Download the `skills/review-student-cv` folder from this repository and ZIP it (keeping the folder name intact).
+2. **In ChatGPT:** Go to **Plugins → Skills → Add → Upload from your computer**.
+3. **In Claude:** Go to **Customize → Skills → Create skill → Upload a skill**.
+4. Upload your CV, review the AI's suggestions, and import the resulting `cv-revised.md` into **ATS CV Builder** via **Import existing CV**.
+
+---
 
 ## Privacy & Architecture
 
-- **No backend, no accounts, no API keys, no LLMs, no analytics, and no external fonts.**
-- All JavaScript, CSS, and font files are bundled statically with the app.
-- **Import existing CV (100% local)**: Upload one `.pdf`, `.docx`, `.md`, `.markdown`, or `.txt` file (up to **10 MB**) or use **Paste CV text**. PDF.js and JSZip are loaded on demand in the browser; raw uploads and extracted text are temporary and discarded when the review dialog closes.
-- Drafts are saved to `localStorage` **only** when you explicitly click **Save Draft**.
-- Student input is never placed in URLs, sent over the network, logged to the console, or written to CI artifacts.
+- **Your CV never leaves your browser.** All editing, validation, CV file parsing (PDF.js / JSZip), live previewing, and `.pdf`/`.docx`/`.txt` generation execute 100% client-side.
+- **No accounts, no LLMs, no analytics, and no external fonts.** All JavaScript, CSS, and SIL OFL Liberation Sans fonts are statically bundled.
+- **Explicit draft saving:** Drafts are saved to `localStorage` **only** when you click **Save Draft**. Uploaded files and raw extracted text are discarded immediately after review.
+- **Anonymous feedback & counter (optional):** When Firebase is configured, the site reads a single global `"This CV builder helped X students"` counter once per visit and—only after a student completes their own CV—sends anonymous feedback (`rating`, `helpful`, optional `comment`). **Zero CV fields are ever transmitted.** If Firebase is unconfigured or unreachable, the app fails open locally so no student is ever blocked.
 
-## Student CV Reviewer
+---
 
-[Student CV Reviewer](skills/review-student-cv) is an optional skill for reviewing CV PDFs in ChatGPT or Claude. It returns a Markdown transcription, a prioritized review, and a revised CV. When a rendered CV exceeds two pages, the review identifies exactly what to shorten and leaves each proposed edit for the student to approve.
+## Tech Stack
 
-Download the `skills/review-student-cv` folder from this repository and ZIP the folder with its name intact. In a ChatGPT workspace with skill uploads enabled, use **Plugins → Skills → Add → Upload from your computer**. In Claude, use **Customize → Skills → Create skill → Upload a skill**.
+- **Frontend:** React 19, TypeScript, Vite 6, plain CSS (custom dark/light themes)
+- **Exports:** `pdf-lib` + `@pdf-lib/fontkit` (PDF), `docx` (Office Open XML), native UTF-8 `.txt`
+- **Local Import:** `pdfjs-dist` (on-demand PDF text extraction), `jszip` (on-demand `.docx` XML parsing)
+- **Testing:** Vitest, Testing Library, `pdftotext`, and LibreOffice headless verification
 
-To bring the revision into the builder, open **Import existing CV** and upload `cv-revised.md` or paste its contents under **Paste CV text**. Review the extracted fields before applying them.
+---
 
 ## Local Setup
 
 Requires **Node.js 22** (pinned in `.nvmrc`).
 
 ```bash
+git clone https://github.com/BakhoMounir/ats-cv-builder.git
+cd ats-cv-builder
 npm ci
 npm run dev
 ```
 
-To test the production build under a GitHub Pages repository subpath (for example `/ats-cv-builder/`):
+To test the production build under a GitHub Pages repository subpath:
 
 ```bash
 VITE_BASE_PATH="/ats-cv-builder/" npm run build
 VITE_BASE_PATH="/ats-cv-builder/" npm run preview
 ```
+
+### Optional: Firebase Feedback & Counter Configuration
+
+The app works completely offline without Firebase. To enable the live `"This CV builder helped X students"` counter and anonymous feedback collection in Firestore:
+
+1. Create a Firestore database and deploy [`firestore.rules`](firestore.rules).
+2. Add a local `.env.local` file (gitignored) or GitHub Actions Repository Variables:
+   ```env
+   VITE_FIREBASE_API_KEY=...
+   VITE_FIREBASE_AUTH_DOMAIN=...
+   VITE_FIREBASE_PROJECT_ID=...
+   VITE_FIREBASE_APP_ID=...
+   ```
+
+---
 
 ## Available Scripts
 
@@ -47,30 +125,27 @@ VITE_BASE_PATH="/ats-cv-builder/" npm run preview
 | `npm run dev` | Start the local Vite development server |
 | `npm run lint` | Run ESLint across TypeScript and React files |
 | `npm run typecheck` | Run strict TypeScript type checking (`tsc -b --noEmit`) |
-| `npm test` | Run Vitest unit, UI, and 3-way export parity tests |
+| `npm test` | Run Vitest unit, UI, import, page-limit, and 3-way export parity tests |
 | `npm run build` | Typecheck and build the production bundle into `dist/` |
 | `npm run preview` | Preview the built `dist/` bundle locally |
 
+---
+
 ## Deploying to GitHub Pages
 
-The repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
+The repository ships with [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
 
-- **Pull requests to `main`**: runs lint, typecheck, tests, and a subpath production build.
-- **Pushes to `main` and manual `workflow_dispatch` runs on `main`**: runs all checks, builds with `VITE_BASE_PATH=/<REPO>/`, uploads `dist/`, and deploys to the `github-pages` environment.
+- **Pull requests to `main`:** Runs lint, typecheck, tests, and a subpath production build.
+- **Pushes to `main` & manual `workflow_dispatch`:** Runs all checks, builds with `VITE_BASE_PATH=/<REPO>/`, uploads `dist/`, and deploys to the `github-pages` environment.
 
-### Enabling GitHub Actions as the Pages Publishing Source
-
-1. Open your GitHub repository and go to **Settings → Pages**.
+### Enabling GitHub Pages
+1. Open **Settings → Pages** in your GitHub repository.
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Push to `main` (or trigger **CI and Deploy to GitHub Pages** manually from the **Actions** tab).
+3. Push to `main` or run **CI and Deploy to GitHub Pages** from the **Actions** tab.
+4. Find the live URL in the `deploy` job summary (`page_url` output) or under **Settings → Pages** (`https://<OWNER>.github.io/<REPO>/`).
 
-### Finding the Published URL
-
-After the `deploy` job completes:
-
-- The live URL is exposed as the `deploy` job's `page_url` output and shown directly on the **Deploy to GitHub Pages** job summary in the **Actions** tab.
-- It is also listed under **Settings → Pages** and follows the format `https://<OWNER>.github.io/<REPO>/`.
+---
 
 ## Bundled Fonts & Licensing
 
-This project bundles `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf`, and `LiberationSans-Italic.ttf` under the SIL Open Font License 1.1 (see `src/assets/fonts/OFL-Liberation.txt`).
+This project bundles `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf`, and `LiberationSans-Italic.ttf` under the **SIL Open Font License 1.1** (see [`src/assets/fonts/OFL-Liberation.txt`](src/assets/fonts/OFL-Liberation.txt)).
