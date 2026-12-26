@@ -2,9 +2,9 @@ import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   collection,
   doc,
+  getDoc,
   getFirestore,
   increment,
-  onSnapshot,
   serverTimestamp,
   writeBatch,
   type Firestore,
@@ -27,6 +27,7 @@ export interface FeedbackSubmitResult {
 }
 
 function getFirebaseConfig() {
+  if (import.meta.env.MODE === 'test') return null;
   const apiKey = (import.meta.env.VITE_FIREBASE_API_KEY ?? '').trim();
   const authDomain = (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? '').trim();
   const projectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '').trim();
@@ -93,7 +94,8 @@ function incrementLocalHelpedCount(): number {
 }
 
 /**
- * Subscribes to the live global count of students helped from Firestore (`stats/global`).
+ * Loads the global count of students helped from Firestore (`stats/global`) once per page load
+ * (1 read per visit instead of a live listener, keeping Firestore free-tier usage minimal).
  * Falls back gracefully to local browser count when Firebase config is not yet set.
  */
 export function subscribeToStudentsHelped(
@@ -105,10 +107,11 @@ export function subscribeToStudentsHelped(
     return () => {};
   }
 
+  let cancelled = false;
   const statsRef = doc(db, 'stats', 'global');
-  return onSnapshot(
-    statsRef,
-    (snap) => {
+  getDoc(statsRef)
+    .then((snap) => {
+      if (cancelled) return;
       if (snap.exists()) {
         const val = snap.data().studentsHelped;
         if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
@@ -117,11 +120,17 @@ export function subscribeToStudentsHelped(
         }
       }
       onCount(0);
-    },
-    () => {
-      // Keep UI usable even if Firestore is temporarily unreachable
-    },
-  );
+    })
+    .catch(() => {
+      // Keep UI usable even if Firestore is temporarily unreachable or over quota
+      if (!cancelled) {
+        onCount(readLocalHelpedCount());
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
 }
 
 /**
@@ -185,11 +194,15 @@ export async function submitFeedback(
       message: 'Thank you for your feedback! Your CV preview and exports are now unlocked.',
     };
   } catch {
+    // Fail open so students are never locked out of their CV if Firestore is offline or over quota
+    if (!hasSubmittedFeedbackLocally()) {
+      incrementLocalHelpedCount();
+    }
+    markFeedbackSubmittedLocally();
     return {
-      ok: false,
-      mode: 'firebase',
-      message:
-        'Could not send feedback right now. Please check your connection and try again.',
+      ok: true,
+      mode: 'local',
+      message: 'Thank you for your feedback! Your CV preview and exports are now unlocked.',
     };
   }
 }

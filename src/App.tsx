@@ -44,6 +44,9 @@ type ThemeMode = 'light' | 'dark';
 type PendingConfirm = null | { kind: 'clear' } | { kind: 'loadExample'; presetId: ExamplePresetId };
 
 const THEME_STORAGE_KEY = 'ats-cv-builder:theme:v1';
+const EXAMPLE_STUDENT_NAMES = new Set(
+  EXAMPLE_PRESETS.map((p) => p.studentName.trim().toLowerCase()),
+);
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -119,6 +122,8 @@ export function App() {
 
   const allValidationErrors: ValidationError[] = useMemo(() => validateDraft(draft), [draft]);
   const isDraftValid = allValidationErrors.length === 0;
+  const isOverPageLimit = pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES;
+  const isCvReadyForFeedback = !draft.isExample && isDraftValid && !isOverPageLimit;
 
   const validationErrors: ValidationError[] = useMemo(
     () => (hasAttemptedExport ? allValidationErrors : []),
@@ -217,14 +222,42 @@ export function App() {
     });
   }, []);
 
-  const runValidatedExport = async (format: 'pdf' | 'docx' | 'txt') => {
-    if (!isCvUnlocked) {
-      setFeedbackModalOpen(true);
+  const requestFeedbackModal = useCallback(() => {
+    setOpenMenu(null);
+    if (draft.isExample) {
       setStatusTone('info');
-      setStatusMessage('Please submit quick feedback first to unlock your CV preview and exports.');
+      setStatusMessage(
+        'Enter your own CV details first—replace the example name and email with your real details before submitting feedback.',
+      );
+      focusField('contact-fullName');
       return;
     }
 
+    const errors = validateDraft(draft);
+    if (errors.length > 0) {
+      setHasAttemptedExport(true);
+      setStatusTone('error');
+      setStatusMessage(
+        `Complete your CV first (${errors.length} required ${errors.length === 1 ? 'item' : 'items'} left) before giving feedback. Next: ${errors[0].message}`,
+      );
+      focusField(errors[0].fieldId);
+      return;
+    }
+
+    if (pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES) {
+      setPageLimitBlocked(true);
+      setStatusTone('error');
+      setStatusMessage(
+        `Your CV is ${pdfPageCount} pages. Shorten it to 2 pages or fewer before submitting feedback and exporting.`,
+      );
+      focusShortenPanel();
+      return;
+    }
+
+    setFeedbackModalOpen(true);
+  }, [draft, focusField, focusShortenPanel, pdfPageCount]);
+
+  const runValidatedExport = async (format: 'pdf' | 'docx' | 'txt') => {
     setHasAttemptedExport(true);
     const errors = validateDraft(draft);
     if (errors.length > 0) {
@@ -233,6 +266,11 @@ export function App() {
         `Please fix ${errors.length} validation ${errors.length === 1 ? 'issue' : 'issues'} before exporting. First issue: ${errors[0].message}`,
       );
       focusField(errors[0].fieldId);
+      return;
+    }
+
+    if (!isCvUnlocked) {
+      requestFeedbackModal();
       return;
     }
 
@@ -347,7 +385,19 @@ export function App() {
   };
 
   const updateDraft = (updater: (prev: CVDraft) => CVDraft) => {
-    setDraft((prev) => updater(prev));
+    setDraft((prev) => {
+      const next = updater(prev);
+      if (next.isExample) {
+        const name = next.contact.fullName.trim().toLowerCase();
+        const email = next.contact.email.trim().toLowerCase();
+        const hasRealName = name.length > 0 && !EXAMPLE_STUDENT_NAMES.has(name);
+        const hasRealEmail = email.length > 0 && !email.endsWith('@example.com');
+        if (hasRealName && hasRealEmail) {
+          return { ...next, isExample: false };
+        }
+      }
+      return next;
+    });
   };
 
   return (
@@ -485,10 +535,7 @@ export function App() {
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={() => {
-              setOpenMenu(null);
-              setFeedbackModalOpen(true);
-            }}
+            onClick={requestFeedbackModal}
           >
             Give Feedback
           </button>
@@ -659,9 +706,11 @@ export function App() {
             pdfPageError={pdfPageError}
             shortenSuggestions={shortenSuggestions}
             isDraftValid={isDraftValid}
+            remainingRequiredCount={allValidationErrors.length}
+            isCvReadyForFeedback={isCvReadyForFeedback}
             isExample={draft.isExample}
             isCvUnlocked={isCvUnlocked}
-            onRequestFeedback={() => setFeedbackModalOpen(true)}
+            onRequestFeedback={requestFeedbackModal}
             onJumpToField={focusField}
           />
         </aside>
@@ -676,10 +725,7 @@ export function App() {
           setFeedbackModalOpen(false);
           setStatusTone('success');
           setStatusMessage(message);
-          // Refresh local fallback count immediately if Firebase isn't configured
-          if (studentsHelped === 0) {
-            setStudentsHelped((prev) => Math.max(1, prev));
-          }
+          setStudentsHelped((prev) => prev + 1);
         }}
       />
 

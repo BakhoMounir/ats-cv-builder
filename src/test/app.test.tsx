@@ -21,17 +21,34 @@ describe('ATS CV Builder UI workflows', () => {
     window.localStorage.setItem(FEEDBACK_UNLOCK_KEY, 'true');
   });
 
-  it('hides CV preview and blocks export until quick feedback is submitted, then unlocks and increments header counter', async () => {
+  it('blocks feedback until actual CV data is entered and complete, then unlocks preview and increments header counter', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(<App />);
 
     expect(screen.getByText(/This CV builder helped 0 students/i)).toBeInTheDocument();
-    await loadMohamedExample(user);
 
-    // CV preview is hidden behind feedback gate
+    // Empty form cannot submit feedback yet
+    await user.click(screen.getByRole('button', { name: /^Give Feedback$/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(/Complete your CV first/i)).toBeInTheDocument();
+
+    // Example draft also cannot submit feedback until replaced with real student contact info
+    await loadMohamedExample(user);
     const preview = screen.getByRole('article', { name: /CV live preview/i });
     expect(within(preview).queryByText('Mohamed Ahmed')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Give Feedback$/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Enter your own CV details first/i);
+
+    // Replace example name and email with real student details -> now CV is complete & ready
+    const nameInput = screen.getByLabelText(/Full name/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Youssef Hassan');
+    const emailInput = screen.getByLabelText(/Email/i);
+    await user.clear(emailInput);
+    await user.type(emailInput, 'youssef.hassan@sutech.edu.eg');
+
     expect(
       within(preview).getByRole('button', { name: /Give Feedback to View CV/i }),
     ).toBeInTheDocument();
@@ -41,7 +58,7 @@ describe('ATS CV Builder UI workflows', () => {
     await user.click(within(dialog).getByRole('button', { name: /Submit Feedback & Unlock CV/i }));
 
     // Now unlocked and header counter updated
-    expect(within(preview).getByRole('button', { name: 'Mohamed Ahmed' })).toBeInTheDocument();
+    expect(within(preview).getByRole('button', { name: 'Youssef Hassan' })).toBeInTheDocument();
     expect(screen.getByText(/This CV builder helped 1 student/i)).toBeInTheDocument();
   });
 

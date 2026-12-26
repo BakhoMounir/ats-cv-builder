@@ -10,6 +10,8 @@ interface CvPreviewProps {
   pdfPageError: string | null;
   shortenSuggestions: ShortenSuggestion[];
   isDraftValid: boolean;
+  remainingRequiredCount: number;
+  isCvReadyForFeedback: boolean;
   isExample: boolean;
   isCvUnlocked: boolean;
   onRequestFeedback: () => void;
@@ -23,6 +25,8 @@ export function CvPreview({
   pdfPageError,
   shortenSuggestions,
   isDraftValid,
+  remainingRequiredCount,
+  isCvReadyForFeedback,
   isExample,
   isCvUnlocked,
   onRequestFeedback,
@@ -122,14 +126,59 @@ export function CvPreview({
       <article className="cv-sheet" aria-label="CV live preview">
         {!isCvUnlocked ? (
           <div className="cv-sheet-locked">
-            <h2>Share quick feedback to view &amp; export your CV</h2>
-            <p>
-              Fill in your details in the editor, then take 10 seconds to share quick anonymous
-              feedback. Your CV preview and PDF, Word, and plain-text downloads unlock immediately.
-            </p>
-            <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
-              Give Feedback to View CV
-            </button>
+            {isExample ? (
+              <>
+                <h2>Enter your own CV details first</h2>
+                <p>
+                  You currently have a demo example loaded. Replace the example name and email with
+                  your real details—once your own CV is complete, quick feedback will unlock your
+                  preview and downloads.
+                </p>
+                <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
+                  Edit My Contact Details
+                </button>
+              </>
+            ) : remainingRequiredCount > 0 ? (
+              <>
+                <h2>Complete your CV to unlock preview &amp; export</h2>
+                <p>
+                  Fill in the remaining <strong>{remainingRequiredCount}</strong> required{' '}
+                  {remainingRequiredCount === 1 ? 'item' : 'items'} in the editor. Once your CV is
+                  done, you’ll share 10-second anonymous feedback to view and download it.
+                </p>
+                <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
+                  Go to Next Required Field
+                </button>
+              </>
+            ) : pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES ? (
+              <>
+                <h2>Shorten your CV to 2 pages first</h2>
+                <p>
+                  Your CV is currently {pdfPageCount} pages. Use the suggestions above to bring it
+                  within 2 pages, then share quick feedback to view and download it.
+                </p>
+                <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
+                  Review What to Shorten
+                </button>
+              </>
+            ) : (
+              <>
+                <h2>Your CV is ready! Share quick feedback to view &amp; export</h2>
+                <p>
+                  All required sections are complete. Take 10 seconds to share quick anonymous
+                  feedback—your live CV preview and PDF, Word, and plain-text downloads unlock
+                  immediately.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!isCvReadyForFeedback}
+                  onClick={onRequestFeedback}
+                >
+                  Give Feedback to View CV
+                </button>
+              </>
+            )}
           </div>
         ) : !hasAnyContent ? (
           <div className="cv-sheet-empty">
