@@ -1,0 +1,670 @@
+import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, PDFName, PDFString, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import regularFontUrl from '../assets/fonts/LiberationSans-Regular.ttf?url';
+import boldFontUrl from '../assets/fonts/LiberationSans-Bold.ttf?url';
+import italicFontUrl from '../assets/fonts/LiberationSans-Italic.ttf?url';
+import type { NormalizedCV } from '../model/types';
+
+export interface PdfFontBytes {
+  regular: Uint8Array;
+  bold: Uint8Array;
+  italic: Uint8Array;
+}
+
+export interface PdfGenerationResult {
+  bytes: Uint8Array;
+  pageCount: number;
+}
+
+export class PdfGlyphError extends Error {
+  readonly unsupportedChars: string[];
+
+  constructor(unsupportedChars: string[]) {
+    const formatted = unsupportedChars
+      .slice(0, 6)
+      .map((ch) => {
+        const cp = ch.codePointAt(0);
+        const hex = cp !== undefined ? `U+${cp.toString(16).toUpperCase().padStart(4, '0')}` : '';
+        return `"${ch}" (${hex})`;
+      })
+      .join(', ');
+    super(
+      `PDF export failed because the bundled font cannot represent character(s): ${formatted}. Remove or replace those characters and try again.`,
+    );
+    this.name = 'PdfGlyphError';
+    this.unsupportedChars = unsupportedChars;
+  }
+}
+
+// A4 portrait dimensions in PDF points (210mm x 297mm)
+const PAGE_WIDTH = 595.28;
+const PAGE_HEIGHT = 841.89;
+const MARGIN_X = 44;
+const MARGIN_TOP = 40;
+const MARGIN_BOTTOM = 42;
+const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
+
+const COLOR_TEXT = rgb(0.1, 0.1, 0.1);
+const COLOR_MUTED = rgb(0.28, 0.28, 0.28);
+const COLOR_RULE = rgb(0.2, 0.2, 0.2);
+const COLOR_LINK = rgb(0.08, 0.28, 0.52);
+
+const NAME_SIZE = 18;
+const ROLE_SIZE = 11;
+const CONTACT_SIZE = 9.2;
+const HEADING_SIZE = 10.5;
+const BODY_SIZE = 9.8;
+const LINE_HEIGHT_BODY = 13.6;
+const LINE_HEIGHT_CONTACT = 12.6;
+const BULLET_INDENT = 12;
+
+let cachedBrowserFonts: PdfFontBytes | null = null;
+
+async function fetchFontBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to load bundled font asset (${response.status}).`);
+  }
+  const buffer = await response.arrayBuffer();
+  return new Uint8Array(buffer);
+}
+
+export async function loadBrowserPdfFonts(): Promise<PdfFontBytes> {
+  if (cachedBrowserFonts) return cachedBrowserFonts;
+  const [regular, bold, italic] = await Promise.all([
+    fetchFontBytes(regularFontUrl),
+    fetchFontBytes(boldFontUrl),
+    fetchFontBytes(italicFontUrl),
+  ]);
+  cachedBrowserFonts = { regular, bold, italic };
+  return cachedBrowserFonts;
+}
+
+function collectAllStrings(cv: NormalizedCV): string[] {
+  const strings: string[] = [
+    cv.contact.fullName,
+    cv.contact.targetRole,
+    cv.contact.location,
+    cv.contact.email,
+    cv.contact.phone,
+    ...cv.contact.links.flatMap((l) => [l.label, l.text]),
+    cv.objective,
+    ...cv.education.flatMap((e) => [
+      e.degreeName,
+      e.universityName,
+      e.dateLabel,
+      e.gpaText ?? '',
+      e.relevantCoursework ?? '',
+      e.academicActivities ?? '',
+    ]),
+    ...cv.experience.flatMap((e) => [
+      e.role,
+      e.organizationLine,
+      e.dateLabel,
+      ...e.bullets,
+    ]),
+    ...cv.projects.flatMap((p) => [
+      p.titleLine,
+      p.dateLabel,
+      p.technologies ?? '',
+      p.url ?? '',
+      ...p.bullets,
+    ]),
+    ...cv.certificates.flatMap((c) => [
+      c.titleLine,
+      c.organization,
+      c.year,
+      c.detail ?? '',
+      c.credentialUrl ?? '',
+    ]),
+    ...cv.skills.technical,
+    ...cv.skills.interpersonal,
+    ...cv.languages.flatMap((l) => [l.language, l.proficiency]),
+    ...cv.extracurriculars.flatMap((ex) => [
+      ex.role,
+      ex.organization,
+      ex.dateLabel,
+      ...ex.bullets,
+    ]),
+  ];
+  return strings.filter(Boolean);
+}
+
+export function assertSupportedGlyphs(cv: NormalizedCV, regularBytes: Uint8Array): void {
+  const fkFont = fontkit.create(regularBytes);
+  const unsupported: string[] = [];
+  const seen = new Set<string>();
+
+  for (const str of collectAllStrings(cv)) {
+    for (const ch of str) {
+      if (ch === '\n' || ch === '\r' || ch === '\t' || ch === ' ') continue;
+      if (seen.has(ch)) continue;
+      const cp = ch.codePointAt(0);
+      if (cp === undefined) continue;
+      if (!fkFont.hasGlyphForCodePoint(cp)) {
+        seen.add(ch);
+        unsupported.push(ch);
+      }
+    }
+  }
+
+  if (unsupported.length > 0) {
+    throw new PdfGlyphError(unsupported);
+  }
+}
+
+function breakLongToken(token: string, font: PDFFont, size: number, maxWidth: number): string[] {
+  const parts: string[] = [];
+  let current = '';
+  for (const ch of token) {
+    const candidate = current + ch;
+    if (current && font.widthOfTextAtSize(candidate, size) > maxWidth) {
+      parts.push(current);
+      current = ch;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+  const cleaned = text.trim();
+  if (!cleaned) return [];
+  const words = cleaned.split(/\s+/);
+  const lines: string[] = [];
+  let currentLine = '';
+
+  for (const word of words) {
+    const wordWidth = font.widthOfTextAtSize(word, size);
+    if (wordWidth > maxWidth) {
+      if (currentLine) {
+        lines.push(currentLine);
+        currentLine = '';
+      }
+      const broken = breakLongToken(word, font, size, maxWidth);
+      for (let i = 0; i < broken.length; i += 1) {
+        if (i < broken.length - 1) {
+          lines.push(broken[i]);
+        } else {
+          currentLine = broken[i];
+        }
+      }
+      continue;
+    }
+
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      currentLine = candidate;
+    } else {
+      if (currentLine) lines.push(currentLine);
+      currentLine = word;
+    }
+  }
+
+  if (currentLine) lines.push(currentLine);
+  return lines;
+}
+
+function addUriAnnotation(
+  doc: PDFDocument,
+  page: PDFPage,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  uri: string,
+): void {
+  const linkAnnot = doc.context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: [x, y - 2, x + width, y + height],
+    Border: [0, 0, 0],
+    A: {
+      Type: 'Action',
+      S: 'URI',
+      URI: PDFString.of(uri),
+    },
+  });
+  const ref = doc.context.register(linkAnnot);
+  const existing = page.node.Annots();
+  if (existing) {
+    existing.push(ref);
+  } else {
+    page.node.set(PDFName.of('Annots'), doc.context.obj([ref]));
+  }
+}
+
+export async function generatePdf(
+  cv: NormalizedCV,
+  providedFonts?: PdfFontBytes,
+): Promise<PdfGenerationResult> {
+  const fontsBytes = providedFonts ?? (await loadBrowserPdfFonts());
+  assertSupportedGlyphs(cv, fontsBytes.regular);
+
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+
+  // Deterministic metadata independent of current time or locale
+  doc.setTitle(cv.contact.fullName ? `${cv.contact.fullName} — CV` : 'Student CV');
+  doc.setAuthor(cv.contact.fullName || 'Student');
+  doc.setCreator('ATS CV Builder');
+  doc.setProducer('ATS CV Builder (pdf-lib)');
+  doc.setCreationDate(new Date(0));
+  doc.setModificationDate(new Date(0));
+
+  const regular = await doc.embedFont(fontsBytes.regular, { subset: true });
+  const bold = await doc.embedFont(fontsBytes.bold, { subset: true });
+  const italic = await doc.embedFont(fontsBytes.italic, { subset: true });
+
+  let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  let y = PAGE_HEIGHT - MARGIN_TOP;
+
+  const startNewPage = () => {
+    page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    y = PAGE_HEIGHT - MARGIN_TOP;
+  };
+
+  const ensureSpace = (neededHeight: number) => {
+    if (y - neededHeight < MARGIN_BOTTOM) {
+      startNewPage();
+    }
+  };
+
+  const drawCenteredLines = (
+    text: string,
+    font: PDFFont,
+    size: number,
+    lineHeight: number,
+    color = COLOR_TEXT,
+  ) => {
+    const lines = wrapText(text, font, size, CONTENT_WIDTH);
+    for (const line of lines) {
+      ensureSpace(lineHeight);
+      const width = font.widthOfTextAtSize(line, size);
+      const x = MARGIN_X + Math.max(0, (CONTENT_WIDTH - width) / 2);
+      page.drawText(line, { x, y, size, font, color });
+      y -= lineHeight;
+    }
+  };
+
+  const drawLinkLine = (label: string, urlText: string, href: string, xStart = MARGIN_X) => {
+    const prefix = `${label}: `;
+    const prefixWidth = regular.widthOfTextAtSize(prefix, BODY_SIZE);
+    const availableForUrl = CONTENT_WIDTH - (xStart - MARGIN_X) - prefixWidth;
+
+    if (regular.widthOfTextAtSize(urlText, BODY_SIZE) <= availableForUrl) {
+      ensureSpace(LINE_HEIGHT_BODY);
+      page.drawText(prefix, { x: xStart, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+      const urlX = xStart + prefixWidth;
+      const urlWidth = regular.widthOfTextAtSize(urlText, BODY_SIZE);
+      page.drawText(urlText, { x: urlX, y, size: BODY_SIZE, font: regular, color: COLOR_LINK });
+      addUriAnnotation(doc, page, urlX, y, urlWidth, BODY_SIZE, href);
+      y -= LINE_HEIGHT_BODY;
+      return;
+    }
+
+    // Wrap URL cleanly across multiple lines while keeping every segment clickable
+    const wrapped = wrapText(urlText, regular, BODY_SIZE, CONTENT_WIDTH - (xStart - MARGIN_X));
+    ensureSpace(LINE_HEIGHT_BODY * (wrapped.length + 1));
+    page.drawText(prefix.trimEnd(), {
+      x: xStart,
+      y,
+      size: BODY_SIZE,
+      font: regular,
+      color: COLOR_TEXT,
+    });
+    y -= LINE_HEIGHT_BODY;
+    for (const seg of wrapped) {
+      ensureSpace(LINE_HEIGHT_BODY);
+      const segW = regular.widthOfTextAtSize(seg, BODY_SIZE);
+      page.drawText(seg, { x: xStart, y, size: BODY_SIZE, font: regular, color: COLOR_LINK });
+      addUriAnnotation(doc, page, xStart, y, segW, BODY_SIZE, href);
+      y -= LINE_HEIGHT_BODY;
+    }
+  };
+
+  const drawCenteredContactLinks = () => {
+    if (cv.contact.links.length === 0) return;
+
+    interface LinkSegment {
+      kind: 'sep' | 'label' | 'url';
+      text: string;
+      href?: string;
+    }
+
+    // Build rows of centered link items that fit within CONTENT_WIDTH
+    const rows: LinkSegment[][] = [];
+    let currentRow: LinkSegment[] = [];
+    let currentWidth = 0;
+
+    const sepText = ' | ';
+    const sepWidth = regular.widthOfTextAtSize(sepText, CONTACT_SIZE);
+
+    for (const link of cv.contact.links) {
+      const labelText = `${link.label}: `;
+      const labelW = regular.widthOfTextAtSize(labelText, CONTACT_SIZE);
+      const urlW = regular.widthOfTextAtSize(link.text, CONTACT_SIZE);
+      const itemW = labelW + urlW;
+
+      if (itemW > CONTENT_WIDTH) {
+        if (currentRow.length > 0) {
+          rows.push(currentRow);
+          currentRow = [];
+          currentWidth = 0;
+        }
+        // Long URL gets its own wrapped lines
+        const wrappedUrl = wrapText(link.text, regular, CONTACT_SIZE, CONTENT_WIDTH);
+        rows.push([{ kind: 'label', text: labelText.trimEnd() }]);
+        for (const seg of wrappedUrl) {
+          rows.push([{ kind: 'url', text: seg, href: link.url }]);
+        }
+        continue;
+      }
+
+      const needed = currentRow.length > 0 ? sepWidth + itemW : itemW;
+      if (currentRow.length > 0 && currentWidth + needed > CONTENT_WIDTH) {
+        rows.push(currentRow);
+        currentRow = [];
+        currentWidth = 0;
+      }
+
+      if (currentRow.length > 0) {
+        currentRow.push({ kind: 'sep', text: sepText });
+        currentWidth += sepWidth;
+      }
+      currentRow.push({ kind: 'label', text: labelText });
+      currentRow.push({ kind: 'url', text: link.text, href: link.url });
+      currentWidth += itemW;
+    }
+
+    if (currentRow.length > 0) {
+      rows.push(currentRow);
+    }
+
+    for (const row of rows) {
+      ensureSpace(LINE_HEIGHT_CONTACT);
+      const rowWidth = row.reduce(
+        (sum, seg) => sum + regular.widthOfTextAtSize(seg.text, CONTACT_SIZE),
+        0,
+      );
+      let x = MARGIN_X + Math.max(0, (CONTENT_WIDTH - rowWidth) / 2);
+      for (const seg of row) {
+        const w = regular.widthOfTextAtSize(seg.text, CONTACT_SIZE);
+        const color = seg.kind === 'url' ? COLOR_LINK : COLOR_MUTED;
+        page.drawText(seg.text, { x, y, size: CONTACT_SIZE, font: regular, color });
+        if (seg.kind === 'url' && seg.href) {
+          addUriAnnotation(doc, page, x, y, w, CONTACT_SIZE, seg.href);
+        }
+        x += w;
+      }
+      y -= LINE_HEIGHT_CONTACT;
+    }
+  };
+
+  const drawSectionHeading = (title: string) => {
+    // Keep heading together with at least the start of the first entry
+    ensureSpace(54);
+    y -= 6;
+    const upper = title.toUpperCase();
+    page.drawText(upper, {
+      x: MARGIN_X,
+      y,
+      size: HEADING_SIZE,
+      font: bold,
+      color: COLOR_TEXT,
+    });
+    y -= 4;
+    page.drawLine({
+      start: { x: MARGIN_X, y },
+      end: { x: PAGE_WIDTH - MARGIN_X, y },
+      thickness: 0.75,
+      color: COLOR_RULE,
+    });
+    y -= 13;
+  };
+
+  /**
+   * Draws an entry header in exact logical reading order:
+   * Title -> Organization/Institution -> Date.
+   * Uses inline separator instead of a wide right-column gap so PDF text extractors
+   * and ATS parsers never reorder dates as a separate column.
+   */
+  const drawEntryHeader = (
+    titlePart: string,
+    orgPart: string,
+    datePart: string,
+    minFollowHeight = LINE_HEIGHT_BODY,
+  ) => {
+    ensureSpace(LINE_HEIGHT_BODY + minFollowHeight + 4);
+    const sepOrg = titlePart && orgPart ? ' — ' : '';
+    const sepDate = (titlePart || orgPart) && datePart ? ' | ' : '';
+
+    const titleW = titlePart ? bold.widthOfTextAtSize(titlePart, BODY_SIZE) : 0;
+    const sepOrgW = sepOrg ? regular.widthOfTextAtSize(sepOrg, BODY_SIZE) : 0;
+    const orgW = orgPart ? regular.widthOfTextAtSize(orgPart, BODY_SIZE) : 0;
+    const sepDateW = sepDate ? regular.widthOfTextAtSize(sepDate, BODY_SIZE) : 0;
+    const dateW = datePart ? italic.widthOfTextAtSize(datePart, BODY_SIZE) : 0;
+    const totalW = titleW + sepOrgW + orgW + sepDateW + dateW;
+
+    if (totalW <= CONTENT_WIDTH) {
+      let x = MARGIN_X;
+      if (titlePart) {
+        page.drawText(titlePart, { x, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+        x += titleW;
+      }
+      if (sepOrg) {
+        page.drawText(sepOrg, { x, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+        x += sepOrgW;
+      }
+      if (orgPart) {
+        page.drawText(orgPart, { x, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+        x += orgW;
+      }
+      if (sepDate) {
+        page.drawText(sepDate, { x, y, size: BODY_SIZE, font: regular, color: COLOR_MUTED });
+        x += sepDateW;
+      }
+      if (datePart) {
+        page.drawText(datePart, { x, y, size: BODY_SIZE, font: italic, color: COLOR_MUTED });
+      }
+      y -= LINE_HEIGHT_BODY;
+      return;
+    }
+
+    // Wrapped fallback preserving strict Title -> Organization -> Date reading order
+    const combinedLeft = [titlePart, orgPart].filter(Boolean).join(' — ');
+    const leftLines = wrapText(combinedLeft, bold, BODY_SIZE, CONTENT_WIDTH);
+    for (const line of leftLines) {
+      ensureSpace(LINE_HEIGHT_BODY);
+      page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+      y -= LINE_HEIGHT_BODY;
+    }
+    if (datePart) {
+      const dateLines = wrapText(datePart, italic, BODY_SIZE, CONTENT_WIDTH);
+      for (const line of dateLines) {
+        ensureSpace(LINE_HEIGHT_BODY);
+        page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: italic, color: COLOR_MUTED });
+        y -= LINE_HEIGHT_BODY;
+      }
+    }
+  };
+
+  const drawParagraph = (text: string, font: PDFFont = regular, color = COLOR_TEXT) => {
+    const lines = wrapText(text, font, BODY_SIZE, CONTENT_WIDTH);
+    for (const line of lines) {
+      ensureSpace(LINE_HEIGHT_BODY);
+      page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font, color });
+      y -= LINE_HEIGHT_BODY;
+    }
+  };
+
+  const drawLabeledLine = (label: string, value: string) => {
+    const full = `${label}: ${value}`;
+    const lines = wrapText(full, regular, BODY_SIZE, CONTENT_WIDTH);
+    lines.forEach((line, index) => {
+      ensureSpace(LINE_HEIGHT_BODY);
+      if (index === 0) {
+        const prefix = `${label}: `;
+        const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE);
+        const rest = line.slice(prefix.length);
+        page.drawText(prefix, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+        if (rest) {
+          page.drawText(rest, {
+            x: MARGIN_X + prefixW,
+            y,
+            size: BODY_SIZE,
+            font: regular,
+            color: COLOR_TEXT,
+          });
+        }
+      } else {
+        page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+      }
+      y -= LINE_HEIGHT_BODY;
+    });
+  };
+
+  const drawBullet = (text: string) => {
+    const lines = wrapText(text, regular, BODY_SIZE, CONTENT_WIDTH - BULLET_INDENT);
+    lines.forEach((line, idx) => {
+      ensureSpace(LINE_HEIGHT_BODY);
+      if (idx === 0) {
+        page.drawText('•', { x: MARGIN_X + 2, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+      }
+      page.drawText(line, {
+        x: MARGIN_X + BULLET_INDENT,
+        y,
+        size: BODY_SIZE,
+        font: regular,
+        color: COLOR_TEXT,
+      });
+      y -= LINE_HEIGHT_BODY;
+    });
+  };
+
+  // 1. Contact Header (Centered)
+  if (cv.contact.fullName) {
+    drawCenteredLines(cv.contact.fullName, bold, NAME_SIZE, 22, COLOR_TEXT);
+  }
+  if (cv.contact.targetRole) {
+    drawCenteredLines(cv.contact.targetRole, bold, ROLE_SIZE, 15, COLOR_MUTED);
+  }
+  const contactLine = [cv.contact.location, cv.contact.email, cv.contact.phone]
+    .filter(Boolean)
+    .join(' | ');
+  if (contactLine) {
+    drawCenteredLines(contactLine, regular, CONTACT_SIZE, LINE_HEIGHT_CONTACT, COLOR_MUTED);
+  }
+  drawCenteredContactLinks();
+  y -= 4;
+
+  // 2. Career Objective
+  if (cv.objective) {
+    drawSectionHeading('Career Objective');
+    drawParagraph(cv.objective);
+    y -= 2;
+  }
+
+  // 3. Education
+  if (cv.education.length > 0) {
+    drawSectionHeading('Education');
+    cv.education.forEach((edu, idx) => {
+      if (idx > 0) y -= 5;
+      drawEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel);
+      if (edu.gpaText) {
+        drawParagraph(edu.gpaText);
+      }
+      if (edu.relevantCoursework) {
+        drawLabeledLine('Relevant Coursework', edu.relevantCoursework);
+      }
+      if (edu.academicActivities) {
+        drawLabeledLine('Academic Activities', edu.academicActivities);
+      }
+    });
+    y -= 2;
+  }
+
+  // 4. Experience
+  if (cv.experience.length > 0) {
+    drawSectionHeading('Experience');
+    cv.experience.forEach((exp, idx) => {
+      if (idx > 0) y -= 5;
+      drawEntryHeader(exp.role, exp.organizationLine, exp.dateLabel);
+      exp.bullets.forEach((bullet) => drawBullet(bullet));
+    });
+    y -= 2;
+  }
+
+  // 5. Projects
+  if (cv.projects.length > 0) {
+    drawSectionHeading('Projects');
+    cv.projects.forEach((proj, idx) => {
+      if (idx > 0) y -= 5;
+      drawEntryHeader(proj.titleLine, '', proj.dateLabel);
+      if (proj.technologies) {
+        drawLabeledLine('Technologies', proj.technologies);
+      }
+      if (proj.url) {
+        drawLinkLine('Link', proj.url, proj.url);
+      }
+      proj.bullets.forEach((bullet) => drawBullet(bullet));
+    });
+    y -= 2;
+  }
+
+  // 6. Certificates and Awards
+  if (cv.certificates.length > 0) {
+    drawSectionHeading('Certificates and Awards');
+    cv.certificates.forEach((cert, idx) => {
+      if (idx > 0) y -= 4;
+      drawEntryHeader(cert.titleLine, cert.organization, cert.year, 0);
+      if (cert.detail) {
+        drawParagraph(cert.detail, regular, COLOR_MUTED);
+      }
+      if (cert.credentialUrl) {
+        drawLinkLine('Credential', cert.credentialUrl, cert.credentialUrl);
+      }
+    });
+    y -= 2;
+  }
+
+  // 7. Skills
+  if (cv.skills.technical.length > 0 || cv.skills.interpersonal.length > 0) {
+    drawSectionHeading('Skills');
+    if (cv.skills.technical.length > 0) {
+      drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
+    }
+    if (cv.skills.interpersonal.length > 0) {
+      drawLabeledLine('Interpersonal Skills', cv.skills.interpersonal.join(', '));
+    }
+    y -= 2;
+  }
+
+  // 8. Languages
+  if (cv.languages.length > 0) {
+    drawSectionHeading('Languages');
+    const langText = cv.languages
+      .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+      .join(' | ');
+    drawParagraph(langText);
+    y -= 2;
+  }
+
+  // 9. Extracurricular Activities
+  if (cv.extracurriculars.length > 0) {
+    drawSectionHeading('Extracurricular Activities');
+    cv.extracurriculars.forEach((extra, idx) => {
+      if (idx > 0) y -= 5;
+      drawEntryHeader(extra.role, extra.organization, extra.dateLabel);
+      extra.bullets.forEach((bullet) => drawBullet(bullet));
+    });
+  }
+
+  const bytes = await doc.save();
+  return {
+    bytes,
+    pageCount: doc.getPageCount(),
+  };
+}

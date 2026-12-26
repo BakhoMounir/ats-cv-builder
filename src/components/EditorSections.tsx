@@ -1,0 +1,1871 @@
+import { useState } from 'react';
+import {
+  BULLET_LIMITS,
+  CERTIFICATE_CATEGORIES,
+  LANGUAGE_PROFICIENCIES,
+  MONTHS,
+  PROJECT_TYPES,
+} from '../model/constants';
+import {
+  createEmptyCertificate,
+  createEmptyEducation,
+  createEmptyExperience,
+  createEmptyExtracurricular,
+  createEmptyLanguage,
+  createEmptyProject,
+} from '../model/storage';
+import type {
+  CVDraft,
+  CertificateCategory,
+  CertificateEntry,
+  EducationEntry,
+  EntryPriority,
+  ExperienceEntry,
+  ExtracurricularEntry,
+  GpaStatus,
+  LanguageEntry,
+  LanguageProficiency,
+  ProjectEntry,
+  ProjectType,
+} from '../model/types';
+import { BulletListEditor } from './BulletListEditor';
+import { BulletWritingGuide } from './BulletWritingGuide';
+
+export type ErrorMap = Record<string, string>;
+
+function moveItem<T>(items: T[], index: number, delta: -1 | 1): T[] {
+  const target = index + delta;
+  if (target < 0 || target >= items.length) return items;
+  const next = [...items];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+interface ContactSectionProps {
+  contact: CVDraft['contact'];
+  errors: ErrorMap;
+  onChange: (next: CVDraft['contact']) => void;
+}
+
+export function ContactSection({ contact, errors, onChange }: ContactSectionProps) {
+  const update = (field: keyof CVDraft['contact'], value: string) => {
+    onChange({ ...contact, [field]: value });
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-contact">
+      <div className="section-header-row">
+        <h2 id="section-heading-contact">1. Contact Information</h2>
+        <span className="section-required-tag">Required</span>
+      </div>
+      <p className="field-hint">
+        Include only standard professional contact details. Use HTTPS links for LinkedIn, GitHub,
+        and an optional portfolio.
+      </p>
+
+      <div className="field-grid two-col">
+        <div className="field">
+          <label htmlFor="contact-fullName">
+            Full name <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-fullName"
+            type="text"
+            value={contact.fullName}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-fullName']) || undefined}
+            aria-describedby={errors['contact-fullName'] ? 'contact-fullName-error' : undefined}
+            placeholder="e.g., Bakhom Ramzy"
+            onChange={(e) => update('fullName', e.target.value)}
+          />
+          {errors['contact-fullName'] && (
+            <p id="contact-fullName-error" className="field-error" role="alert">
+              {errors['contact-fullName']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-targetRole">
+            Target job title <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-targetRole"
+            type="text"
+            value={contact.targetRole}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-targetRole']) || undefined}
+            aria-describedby={errors['contact-targetRole'] ? 'contact-targetRole-error' : undefined}
+            placeholder="e.g., Junior AI Engineer"
+            onChange={(e) => update('targetRole', e.target.value)}
+          />
+          {errors['contact-targetRole'] && (
+            <p id="contact-targetRole-error" className="field-error" role="alert">
+              {errors['contact-targetRole']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-city">
+            City <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-city"
+            type="text"
+            value={contact.city}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-city']) || undefined}
+            aria-describedby={errors['contact-city'] ? 'contact-city-error' : undefined}
+            placeholder="e.g., Luxor"
+            onChange={(e) => update('city', e.target.value)}
+          />
+          {errors['contact-city'] && (
+            <p id="contact-city-error" className="field-error" role="alert">
+              {errors['contact-city']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-country">
+            Country <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-country"
+            type="text"
+            value={contact.country}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-country']) || undefined}
+            aria-describedby={errors['contact-country'] ? 'contact-country-error' : undefined}
+            placeholder="e.g., Egypt"
+            onChange={(e) => update('country', e.target.value)}
+          />
+          {errors['contact-country'] && (
+            <p id="contact-country-error" className="field-error" role="alert">
+              {errors['contact-country']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-email">
+            Email <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-email"
+            type="email"
+            value={contact.email}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-email']) || undefined}
+            aria-describedby={errors['contact-email'] ? 'contact-email-error' : undefined}
+            placeholder="name@example.com"
+            onChange={(e) => update('email', e.target.value)}
+          />
+          {errors['contact-email'] && (
+            <p id="contact-email-error" className="field-error" role="alert">
+              {errors['contact-email']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-phone">
+            Phone (with country code) <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-phone"
+            type="tel"
+            value={contact.phone}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-phone']) || undefined}
+            aria-describedby={errors['contact-phone'] ? 'contact-phone-error' : undefined}
+            placeholder="+20 10-0000-0000"
+            onChange={(e) => update('phone', e.target.value)}
+          />
+          {errors['contact-phone'] && (
+            <p id="contact-phone-error" className="field-error" role="alert">
+              {errors['contact-phone']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-linkedinUrl">
+            LinkedIn profile URL <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-linkedinUrl"
+            type="url"
+            value={contact.linkedinUrl}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-linkedinUrl']) || undefined}
+            aria-describedby={
+              errors['contact-linkedinUrl'] ? 'contact-linkedinUrl-error' : undefined
+            }
+            placeholder="https://www.linkedin.com/in/your-handle"
+            onChange={(e) => update('linkedinUrl', e.target.value)}
+          />
+          {errors['contact-linkedinUrl'] && (
+            <p id="contact-linkedinUrl-error" className="field-error" role="alert">
+              {errors['contact-linkedinUrl']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-githubUrl">
+            GitHub profile URL <span className="required-star" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="contact-githubUrl"
+            type="url"
+            value={contact.githubUrl}
+            aria-required="true"
+            aria-invalid={Boolean(errors['contact-githubUrl']) || undefined}
+            aria-describedby={errors['contact-githubUrl'] ? 'contact-githubUrl-error' : undefined}
+            placeholder="https://github.com/your-username"
+            onChange={(e) => update('githubUrl', e.target.value)}
+          />
+          {errors['contact-githubUrl'] && (
+            <p id="contact-githubUrl-error" className="field-error" role="alert">
+              {errors['contact-githubUrl']}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="contact-portfolioUrl">Portfolio URL (optional)</label>
+        <input
+          id="contact-portfolioUrl"
+          type="url"
+          value={contact.portfolioUrl}
+          aria-invalid={Boolean(errors['contact-portfolioUrl']) || undefined}
+          aria-describedby={
+            errors['contact-portfolioUrl'] ? 'contact-portfolioUrl-error' : undefined
+          }
+          placeholder="https://your-portfolio.example.com"
+          onChange={(e) => update('portfolioUrl', e.target.value)}
+        />
+        {errors['contact-portfolioUrl'] && (
+          <p id="contact-portfolioUrl-error" className="field-error" role="alert">
+            {errors['contact-portfolioUrl']}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface EducationSectionProps {
+  entries: EducationEntry[];
+  errors: ErrorMap;
+  onChange: (next: EducationEntry[]) => void;
+}
+
+export function EducationSection({ entries, errors, onChange }: EducationSectionProps) {
+  const updateEntry = (index: number, patch: Partial<EducationEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-education">
+      <div className="section-header-row">
+        <h2 id="section-heading-education">3. Education</h2>
+        <span className="section-required-tag">At least 1 required</span>
+      </div>
+
+      {errors['education-add'] && (
+        <p id="education-add-error" className="field-error" role="alert">
+          {errors['education-add']}
+        </p>
+      )}
+
+      {entries.map((edu, index) => {
+        const prefix = `education-${index}`;
+        return (
+          <div key={edu.id} className="entry-card">
+            <div className="entry-card-header">
+              <h3>Education #{index + 1}</h3>
+              <div className="row-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === 0}
+                  onClick={() => onChange(moveItem(entries, index, -1))}
+                >
+                  Move Up
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === entries.length - 1}
+                  onClick={() => onChange(moveItem(entries, index, 1))}
+                >
+                  Move Down
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost-danger"
+                  onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div className="field-grid two-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-degreeName`}>
+                  Degree name <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-degreeName`}
+                  type="text"
+                  value={edu.degreeName}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-degreeName`]) || undefined}
+                  aria-describedby={
+                    errors[`${prefix}-degreeName`] ? `${prefix}-degreeName-error` : undefined
+                  }
+                  placeholder="e.g., B.Tech in AI and Data Science"
+                  onChange={(e) => updateEntry(index, { degreeName: e.target.value })}
+                />
+                {errors[`${prefix}-degreeName`] && (
+                  <p id={`${prefix}-degreeName-error`} className="field-error" role="alert">
+                    {errors[`${prefix}-degreeName`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-universityName`}>
+                  University name <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-universityName`}
+                  type="text"
+                  value={edu.universityName}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-universityName`]) || undefined}
+                  aria-describedby={
+                    errors[`${prefix}-universityName`]
+                      ? `${prefix}-universityName-error`
+                      : undefined
+                  }
+                  placeholder="e.g., Elsewedy University of Technology (SUTECH)"
+                  onChange={(e) => updateEntry(index, { universityName: e.target.value })}
+                />
+                {errors[`${prefix}-universityName`] && (
+                  <p id={`${prefix}-universityName-error`} className="field-error" role="alert">
+                    {errors[`${prefix}-universityName`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-graduationMonth`}>
+                  Graduation month <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id={`${prefix}-graduationMonth`}
+                  value={edu.graduationMonth}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-graduationMonth`]) || undefined}
+                  onChange={(e) => updateEntry(index, { graduationMonth: e.target.value })}
+                >
+                  <option value="">Select month</option>
+                  {MONTHS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                {errors[`${prefix}-graduationMonth`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-graduationMonth`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-graduationYear`}>
+                  Graduation year <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-graduationYear`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={edu.graduationYear}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-graduationYear`]) || undefined}
+                  placeholder="e.g., 2027"
+                  onChange={(e) => updateEntry(index, { graduationYear: e.target.value })}
+                />
+                {errors[`${prefix}-graduationYear`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-graduationYear`]}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="checkbox-field">
+              <input
+                id={`${prefix}-isExpected`}
+                type="checkbox"
+                checked={edu.isExpectedGraduation}
+                onChange={(e) => updateEntry(index, { isExpectedGraduation: e.target.checked })}
+              />
+              <label htmlFor={`${prefix}-isExpected`}>Expected graduation</label>
+            </div>
+
+            <div className="field-grid three-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-gpaStatus`}>
+                  GPA status <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id={`${prefix}-gpaStatus`}
+                  value={edu.gpaStatus}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-gpaStatus`]) || undefined}
+                  onChange={(e) =>
+                    updateEntry(index, { gpaStatus: e.target.value as GpaStatus })
+                  }
+                >
+                  <option value="above_or_equal_3">3.00 or higher</option>
+                  <option value="below_3">Below 3.00</option>
+                  <option value="unavailable">Unavailable / not applicable</option>
+                </select>
+                {errors[`${prefix}-gpaStatus`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-gpaStatus`]}
+                  </p>
+                )}
+              </div>
+
+              {edu.gpaStatus !== 'unavailable' && (
+                <>
+                  <div className="field">
+                    <label htmlFor={`${prefix}-gpaEarned`}>
+                      Earned GPA{' '}
+                      {edu.gpaStatus === 'above_or_equal_3' && (
+                        <span className="required-star" aria-hidden="true">*</span>
+                      )}
+                    </label>
+                    <input
+                      id={`${prefix}-gpaEarned`}
+                      type="text"
+                      inputMode="decimal"
+                      value={edu.gpaEarned}
+                      aria-required={edu.gpaStatus === 'above_or_equal_3' ? 'true' : undefined}
+                      aria-invalid={Boolean(errors[`${prefix}-gpaEarned`]) || undefined}
+                      placeholder="e.g., 4.00"
+                      onChange={(e) => updateEntry(index, { gpaEarned: e.target.value })}
+                    />
+                    {errors[`${prefix}-gpaEarned`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-gpaEarned`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-gpaScale`}>
+                      Original scale{' '}
+                      {edu.gpaStatus === 'above_or_equal_3' && (
+                        <span className="required-star" aria-hidden="true">*</span>
+                      )}
+                    </label>
+                    <input
+                      id={`${prefix}-gpaScale`}
+                      type="text"
+                      inputMode="decimal"
+                      value={edu.gpaScale}
+                      aria-required={edu.gpaStatus === 'above_or_equal_3' ? 'true' : undefined}
+                      aria-invalid={Boolean(errors[`${prefix}-gpaScale`]) || undefined}
+                      placeholder="e.g., 4.30"
+                      onChange={(e) => updateEntry(index, { gpaScale: e.target.value })}
+                    />
+                    {errors[`${prefix}-gpaScale`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-gpaScale`]}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+            <p className="field-hint">
+              GPAs of 3.00 or higher are shown on your CV using your original scale (for example,
+              GPA 4.00/4.30). GPAs below 3.00 are always hidden while keeping your university
+              visible.
+            </p>
+
+            <div className="field">
+              <label htmlFor={`${prefix}-coursework`}>Relevant coursework (optional)</label>
+              <input
+                id={`${prefix}-coursework`}
+                type="text"
+                value={edu.relevantCoursework}
+                placeholder="Include only courses directly relevant to your target role"
+                onChange={(e) => updateEntry(index, { relevantCoursework: e.target.value })}
+              />
+              <p className="field-hint">
+                Include coursework only when it demonstrates knowledge directly relevant to your
+                target role.
+              </p>
+            </div>
+
+            <div className="field">
+              <label htmlFor={`${prefix}-activities`}>Academic activities (optional)</label>
+              <input
+                id={`${prefix}-activities`}
+                type="text"
+                value={edu.academicActivities}
+                placeholder="e.g., Undergraduate AI Lab study group"
+                onChange={(e) => updateEntry(index, { academicActivities: e.target.value })}
+              />
+            </div>
+          </div>
+        );
+      })}
+
+      <button
+        id="education-add"
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => onChange([...entries, createEmptyEducation()])}
+      >
+        + Add Education
+      </button>
+    </section>
+  );
+}
+
+interface ExperienceSectionProps {
+  noExperienceYet: boolean;
+  entries: ExperienceEntry[];
+  errors: ErrorMap;
+  onToggleNone: (none: boolean) => void;
+  onChange: (next: ExperienceEntry[]) => void;
+}
+
+export function ExperienceSection({
+  noExperienceYet,
+  entries,
+  errors,
+  onToggleNone,
+  onChange,
+}: ExperienceSectionProps) {
+  const updateEntry = (index: number, patch: Partial<ExperienceEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-experience">
+      <div className="section-header-row">
+        <h2 id="section-heading-experience">4. Experience</h2>
+        <span className="section-required-tag">Add entry or choose “None yet”</span>
+      </div>
+      <p className="field-hint">
+        Relevant internships, freelance work, part-time jobs, volunteering, and research
+        assistantships all count. Choose <strong>Key (3–5 bullets)</strong> when you can describe at
+        least three distinct contributions or results you could discuss in an interview; choose{' '}
+        <strong>Supporting (1–2 bullets)</strong> for shorter or less directly relevant roles.
+      </p>
+
+      <BulletWritingGuide contextLabel="Experience" />
+
+      <div className="checkbox-field review-checkbox">
+        <input
+          id="experience-none"
+          type="checkbox"
+          checked={noExperienceYet}
+          onChange={(e) => onToggleNone(e.target.checked)}
+        />
+        <label htmlFor="experience-none">I don’t have experience to add yet</label>
+      </div>
+
+      {errors['experience-none'] && (
+        <p className="field-error" role="alert">
+          {errors['experience-none']}
+        </p>
+      )}
+
+      {!noExperienceYet && (
+        <>
+          {entries.map((exp, index) => {
+            const prefix = `experience-${index}`;
+            const limits = BULLET_LIMITS[exp.priority];
+            return (
+              <div key={exp.id} className="entry-card">
+                <div className="entry-card-header">
+                  <h3>Experience #{index + 1}</h3>
+                  <div className="row-action-buttons">
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      disabled={index === 0}
+                      onClick={() => onChange(moveItem(entries, index, -1))}
+                    >
+                      Move Up
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      disabled={index === entries.length - 1}
+                      onClick={() => onChange(moveItem(entries, index, 1))}
+                    >
+                      Move Down
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost-danger"
+                      onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field-grid two-col">
+                  <div className="field">
+                    <label htmlFor={`${prefix}-role`}>
+                      Role title <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-role`}
+                      type="text"
+                      value={exp.role}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-role`]) || undefined}
+                      placeholder="e.g., Freelance Data Science and AI Engineer"
+                      onChange={(e) => updateEntry(index, { role: e.target.value })}
+                    />
+                    {errors[`${prefix}-role`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-role`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-organization`}>
+                      Organization or self-employment label{' '}
+                      <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-organization`}
+                      type="text"
+                      value={exp.organization}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-organization`]) || undefined}
+                      placeholder="e.g., Self-employed or Company Name"
+                      onChange={(e) => updateEntry(index, { organization: e.target.value })}
+                    />
+                    {errors[`${prefix}-organization`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-organization`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-location`}>
+                      Location or “Remote”{' '}
+                      <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-location`}
+                      type="text"
+                      value={exp.location}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-location`]) || undefined}
+                      placeholder="e.g., Cairo, Egypt or Remote"
+                      onChange={(e) => updateEntry(index, { location: e.target.value })}
+                    />
+                    {errors[`${prefix}-location`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-location`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-priority`}>
+                      Entry priority (editor only){' '}
+                      <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id={`${prefix}-priority`}
+                      value={exp.priority}
+                      onChange={(e) =>
+                        updateEntry(index, { priority: e.target.value as EntryPriority })
+                      }
+                    >
+                      <option value="key">Key experience (3–5 bullets)</option>
+                      <option value="supporting">Supporting experience (1–2 bullets)</option>
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-startMonth`}>
+                      Start month <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id={`${prefix}-startMonth`}
+                      value={exp.startMonth}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-startMonth`]) || undefined}
+                      onChange={(e) => updateEntry(index, { startMonth: e.target.value })}
+                    >
+                      <option value="">Select month</option>
+                      {MONTHS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    {errors[`${prefix}-startMonth`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-startMonth`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-startYear`}>
+                      Start year <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-startYear`}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={exp.startYear}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-startYear`]) || undefined}
+                      placeholder="e.g., 2025"
+                      onChange={(e) => updateEntry(index, { startYear: e.target.value })}
+                    />
+                    {errors[`${prefix}-startYear`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-startYear`]}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="checkbox-field">
+                  <input
+                    id={`${prefix}-isPresent`}
+                    type="checkbox"
+                    checked={exp.isPresent}
+                    onChange={(e) => updateEntry(index, { isPresent: e.target.checked })}
+                  />
+                  <label htmlFor={`${prefix}-isPresent`}>Present (currently active)</label>
+                </div>
+
+                {!exp.isPresent && (
+                  <div className="field-grid two-col">
+                    <div className="field">
+                      <label htmlFor={`${prefix}-endMonth`}>
+                        End month <span className="required-star" aria-hidden="true">*</span>
+                      </label>
+                      <select
+                        id={`${prefix}-endMonth`}
+                        value={exp.endMonth}
+                        aria-required="true"
+                        aria-invalid={Boolean(errors[`${prefix}-endMonth`]) || undefined}
+                        onChange={(e) => updateEntry(index, { endMonth: e.target.value })}
+                      >
+                        <option value="">Select month</option>
+                        {MONTHS.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                      {errors[`${prefix}-endMonth`] && (
+                        <p className="field-error" role="alert">
+                          {errors[`${prefix}-endMonth`]}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor={`${prefix}-endYear`}>
+                        End year <span className="required-star" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id={`${prefix}-endYear`}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={exp.endYear}
+                        aria-required="true"
+                        aria-invalid={Boolean(errors[`${prefix}-endYear`]) || undefined}
+                        placeholder="e.g., 2026"
+                        onChange={(e) => updateEntry(index, { endYear: e.target.value })}
+                      />
+                      {errors[`${prefix}-endYear`] && (
+                        <p className="field-error" role="alert">
+                          {errors[`${prefix}-endYear`]}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <BulletListEditor
+                  idPrefix={prefix}
+                  label="Contribution bullets"
+                  bullets={exp.bullets}
+                  minBullets={limits.min}
+                  maxBullets={limits.max}
+                  errorMessage={errors[`${prefix}-bullet-0`]}
+                  onChange={(bullets) => updateEntry(index, { bullets })}
+                />
+              </div>
+            );
+          })}
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onChange([...entries, createEmptyExperience()])}
+          >
+            + Add Experience
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+interface ProjectsSectionProps {
+  entries: ProjectEntry[];
+  errors: ErrorMap;
+  onChange: (next: ProjectEntry[]) => void;
+}
+
+export function ProjectsSection({ entries, errors, onChange }: ProjectsSectionProps) {
+  const updateEntry = (index: number, patch: Partial<ProjectEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-projects">
+      <div className="section-header-row">
+        <h2 id="section-heading-projects">5. Projects</h2>
+        <span className="section-required-tag">At least 1 required</span>
+      </div>
+      <p className="field-hint">
+        Ask yourself: What did you build or investigate? Which part did you personally implement or
+        evaluate? What evidence can you show? Link directly to a repository, demo, or results when
+        accessible. For an in-progress project, describe what already works and label ongoing work
+        accurately.
+      </p>
+
+      <BulletWritingGuide contextLabel="Projects" />
+
+      {errors['projects-add'] && (
+        <p className="field-error" role="alert">
+          {errors['projects-add']}
+        </p>
+      )}
+
+      {entries.map((proj, index) => {
+        const prefix = `project-${index}`;
+        return (
+          <div key={proj.id} className="entry-card">
+            <div className="entry-card-header">
+              <h3>Project #{index + 1}</h3>
+              <div className="row-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === 0}
+                  onClick={() => onChange(moveItem(entries, index, -1))}
+                >
+                  Move Up
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === entries.length - 1}
+                  onClick={() => onChange(moveItem(entries, index, 1))}
+                >
+                  Move Down
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost-danger"
+                  onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div className="field-grid two-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-title`}>
+                  Project title <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-title`}
+                  type="text"
+                  value={proj.title}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-title`]) || undefined}
+                  placeholder="e.g., DistilBERT Inference Benchmark"
+                  onChange={(e) => updateEntry(index, { title: e.target.value })}
+                />
+                {errors[`${prefix}-title`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-title`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-projectType`}>Project type (optional)</label>
+                <select
+                  id={`${prefix}-projectType`}
+                  value={proj.projectType}
+                  onChange={(e) =>
+                    updateEntry(index, { projectType: e.target.value as ProjectType })
+                  }
+                >
+                  <option value="">None / unspecified</option>
+                  {PROJECT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="checkbox-field">
+              <input
+                id={`${prefix}-isInProgress`}
+                type="checkbox"
+                checked={proj.isInProgress}
+                onChange={(e) => updateEntry(index, { isInProgress: e.target.checked })}
+              />
+              <label htmlFor={`${prefix}-isInProgress`}>In progress</label>
+            </div>
+
+            {!proj.isInProgress && (
+              <div className="field-grid two-col">
+                <div className="field">
+                  <label htmlFor={`${prefix}-completionMonth`}>
+                    Completion month <span className="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <select
+                    id={`${prefix}-completionMonth`}
+                    value={proj.completionMonth}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors[`${prefix}-completionMonth`]) || undefined}
+                    onChange={(e) => updateEntry(index, { completionMonth: e.target.value })}
+                  >
+                    <option value="">Select month</option>
+                    {MONTHS.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors[`${prefix}-completionMonth`] && (
+                    <p className="field-error" role="alert">
+                      {errors[`${prefix}-completionMonth`]}
+                    </p>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor={`${prefix}-completionYear`}>
+                    Completion year <span className="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id={`${prefix}-completionYear`}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={proj.completionYear}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors[`${prefix}-completionYear`]) || undefined}
+                    placeholder="e.g., 2026"
+                    onChange={(e) => updateEntry(index, { completionYear: e.target.value })}
+                  />
+                  {errors[`${prefix}-completionYear`] && (
+                    <p className="field-error" role="alert">
+                      {errors[`${prefix}-completionYear`]}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="field-grid two-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-technologies`}>Technologies (optional)</label>
+                <input
+                  id={`${prefix}-technologies`}
+                  type="text"
+                  value={proj.technologies}
+                  placeholder="e.g., Python, PyTorch, scikit-learn"
+                  onChange={(e) => updateEntry(index, { technologies: e.target.value })}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-url`}>Repository or demo URL (optional)</label>
+                <input
+                  id={`${prefix}-url`}
+                  type="url"
+                  value={proj.url}
+                  aria-invalid={Boolean(errors[`${prefix}-url`]) || undefined}
+                  placeholder="https://github.com/username/project"
+                  onChange={(e) => updateEntry(index, { url: e.target.value })}
+                />
+                {errors[`${prefix}-url`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-url`]}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <BulletListEditor
+              idPrefix={prefix}
+              label="Contribution bullets"
+              bullets={proj.bullets}
+              minBullets={1}
+              errorMessage={errors[`${prefix}-bullet-0`]}
+              onChange={(bullets) => updateEntry(index, { bullets })}
+            />
+          </div>
+        );
+      })}
+
+      <button
+        id="projects-add"
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => onChange([...entries, createEmptyProject()])}
+      >
+        + Add Project
+      </button>
+    </section>
+  );
+}
+
+interface CertificatesSectionProps {
+  noCertificatesYet: boolean;
+  entries: CertificateEntry[];
+  errors: ErrorMap;
+  onToggleNone: (none: boolean) => void;
+  onChange: (next: CertificateEntry[]) => void;
+}
+
+export function CertificatesSection({
+  noCertificatesYet,
+  entries,
+  errors,
+  onToggleNone,
+  onChange,
+}: CertificatesSectionProps) {
+  const updateEntry = (index: number, patch: Partial<CertificateEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-certificates">
+      <div className="section-header-row">
+        <h2 id="section-heading-certificates">6. Certificates and Awards</h2>
+        <span className="section-required-tag">Add entry or choose “None yet”</span>
+      </div>
+      <p className="field-hint">
+        Spell out the distinction clearly—for example, “Second place, university data science
+        hackathon” is more informative than “Hackathon participant” if you placed. Describe
+        substantive technical work under Projects or Extracurricular Activities without duplicating
+        the same claim.
+      </p>
+
+      <div className="checkbox-field review-checkbox">
+        <input
+          id="certificates-none"
+          type="checkbox"
+          checked={noCertificatesYet}
+          onChange={(e) => onToggleNone(e.target.checked)}
+        />
+        <label htmlFor="certificates-none">
+          I don’t have certificates or awards to add yet
+        </label>
+      </div>
+
+      {errors['certificates-none'] && (
+        <p className="field-error" role="alert">
+          {errors['certificates-none']}
+        </p>
+      )}
+
+      {!noCertificatesYet && (
+        <>
+          {entries.map((cert, index) => {
+            const prefix = `certificate-${index}`;
+            return (
+              <div key={cert.id} className="entry-card">
+                <div className="entry-card-header">
+                  <h3>Certificate / Award #{index + 1}</h3>
+                  <div className="row-action-buttons">
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      disabled={index === 0}
+                      onClick={() => onChange(moveItem(entries, index, -1))}
+                    >
+                      Move Up
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      disabled={index === entries.length - 1}
+                      onClick={() => onChange(moveItem(entries, index, 1))}
+                    >
+                      Move Down
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost-danger"
+                      onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field-grid two-col">
+                  <div className="field">
+                    <label htmlFor={`${prefix}-category`}>
+                      Category <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id={`${prefix}-category`}
+                      value={cert.category}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-category`]) || undefined}
+                      onChange={(e) =>
+                        updateEntry(index, { category: e.target.value as CertificateCategory })
+                      }
+                    >
+                      <option value="">Select category</option>
+                      {CERTIFICATE_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    {errors[`${prefix}-category`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-category`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-name`}>
+                      Name <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-name`}
+                      type="text"
+                      value={cert.name}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-name`]) || undefined}
+                      placeholder="e.g., Full merit tuition scholarship"
+                      onChange={(e) => updateEntry(index, { name: e.target.value })}
+                    />
+                    {errors[`${prefix}-name`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-name`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-organization`}>
+                      Issuing or awarding organization{' '}
+                      <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-organization`}
+                      type="text"
+                      value={cert.organization}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-organization`]) || undefined}
+                      placeholder="e.g., Elsewedy University of Technology"
+                      onChange={(e) => updateEntry(index, { organization: e.target.value })}
+                    />
+                    {errors[`${prefix}-organization`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-organization`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-year`}>
+                      Year <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-year`}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={cert.year}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors[`${prefix}-year`]) || undefined}
+                      placeholder="e.g., 2025"
+                      onChange={(e) => updateEntry(index, { year: e.target.value })}
+                    />
+                    {errors[`${prefix}-year`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-year`]}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-detail`}>Short detail (optional)</label>
+                    <input
+                      id={`${prefix}-detail`}
+                      type="text"
+                      value={cert.detail}
+                      placeholder="e.g., Rank, award level, or training hours"
+                      onChange={(e) => updateEntry(index, { detail: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-credentialUrl`}>Credential URL (optional)</label>
+                    <input
+                      id={`${prefix}-credentialUrl`}
+                      type="url"
+                      value={cert.credentialUrl}
+                      aria-invalid={Boolean(errors[`${prefix}-credentialUrl`]) || undefined}
+                      placeholder="https://credentials.example.com/verify/123"
+                      onChange={(e) => updateEntry(index, { credentialUrl: e.target.value })}
+                    />
+                    {errors[`${prefix}-credentialUrl`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-credentialUrl`]}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onChange([...entries, createEmptyCertificate()])}
+          >
+            + Add Certificate or Award
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+interface SkillsSectionProps {
+  skills: CVDraft['skills'];
+  errors: ErrorMap;
+  onChange: (next: CVDraft['skills']) => void;
+}
+
+export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) {
+  const [techInput, setTechInput] = useState('');
+  const [interInput, setInterInput] = useState('');
+
+  const addSkill = (bucket: 'technical' | 'interpersonal', raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const existing = skills[bucket];
+    const exists = existing.some((s) => s.trim().toLowerCase() === trimmed.toLowerCase());
+    if (!exists) {
+      onChange({
+        ...skills,
+        [bucket]: [...existing, trimmed],
+      });
+    }
+    if (bucket === 'technical') setTechInput('');
+    else setInterInput('');
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-skills">
+      <div className="section-header-row">
+        <h2 id="section-heading-skills">7. Skills</h2>
+        <span className="section-required-tag">At least 1 technical skill required</span>
+      </div>
+      <p className="field-hint">
+        List skills you can explain or demonstrate in an interview. Put the most relevant tools
+        first and show how you used your strongest skills in a project or experience bullet.
+        Duplicates are removed case-insensitively while preserving your first spelling and order.
+      </p>
+
+      <div className="skill-group">
+        <label htmlFor="skills-technical-input">
+          Technical skills <span className="required-star" aria-hidden="true">*</span>
+        </label>
+        <div className="skill-add-row">
+          <input
+            id="skills-technical-input"
+            type="text"
+            value={techInput}
+            aria-required="true"
+            aria-invalid={Boolean(errors['skills-technical-input']) || undefined}
+            placeholder="e.g., Python, PyTorch, SQL"
+            onChange={(e) => setTechInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addSkill('technical', techInput);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => addSkill('technical', techInput)}
+          >
+            Add Skill
+          </button>
+        </div>
+        {errors['skills-technical-input'] && (
+          <p className="field-error" role="alert">
+            {errors['skills-technical-input']}
+          </p>
+        )}
+
+        {skills.technical.length > 0 && (
+          <ul className="skill-item-list" aria-label="Technical skills list">
+            {skills.technical.map((skill, idx) => (
+              <li key={`${skill}-${idx}`} className="skill-item-row">
+                <span className="skill-item-name">{skill}</span>
+                <div className="row-action-buttons">
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={idx === 0}
+                    aria-label={`Move ${skill} up`}
+                    onClick={() =>
+                      onChange({ ...skills, technical: moveItem(skills.technical, idx, -1) })
+                    }
+                  >
+                    Move Up
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={idx === skills.technical.length - 1}
+                    aria-label={`Move ${skill} down`}
+                    onClick={() =>
+                      onChange({ ...skills, technical: moveItem(skills.technical, idx, 1) })
+                    }
+                  >
+                    Move Down
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost-danger"
+                    aria-label={`Remove ${skill}`}
+                    onClick={() =>
+                      onChange({
+                        ...skills,
+                        technical: skills.technical.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="skill-group">
+        <label htmlFor="skills-interpersonal-input">Interpersonal skills (optional)</label>
+        <div className="skill-add-row">
+          <input
+            id="skills-interpersonal-input"
+            type="text"
+            value={interInput}
+            placeholder="e.g., Technical writing, Cross-team collaboration"
+            onChange={(e) => setInterInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addSkill('interpersonal', interInput);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => addSkill('interpersonal', interInput)}
+          >
+            Add Skill
+          </button>
+        </div>
+
+        {skills.interpersonal.length > 0 && (
+          <ul className="skill-item-list" aria-label="Interpersonal skills list">
+            {skills.interpersonal.map((skill, idx) => (
+              <li key={`${skill}-${idx}`} className="skill-item-row">
+                <span className="skill-item-name">{skill}</span>
+                <div className="row-action-buttons">
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={idx === 0}
+                    aria-label={`Move ${skill} up`}
+                    onClick={() =>
+                      onChange({
+                        ...skills,
+                        interpersonal: moveItem(skills.interpersonal, idx, -1),
+                      })
+                    }
+                  >
+                    Move Up
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={idx === skills.interpersonal.length - 1}
+                    aria-label={`Move ${skill} down`}
+                    onClick={() =>
+                      onChange({
+                        ...skills,
+                        interpersonal: moveItem(skills.interpersonal, idx, 1),
+                      })
+                    }
+                  >
+                    Move Down
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost-danger"
+                    aria-label={`Remove ${skill}`}
+                    onClick={() =>
+                      onChange({
+                        ...skills,
+                        interpersonal: skills.interpersonal.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface LanguagesSectionProps {
+  entries: LanguageEntry[];
+  errors: ErrorMap;
+  onChange: (next: LanguageEntry[]) => void;
+}
+
+export function LanguagesSection({ entries, errors, onChange }: LanguagesSectionProps) {
+  const updateEntry = (index: number, patch: Partial<LanguageEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-languages">
+      <div className="section-header-row">
+        <h2 id="section-heading-languages">8. Languages</h2>
+        <span className="section-optional-tag">Optional</span>
+      </div>
+      <p className="field-hint">
+        Add languages with a level you can substantiate (Native, Fluent, Intermediate, Basic, or
+        CEFR). Leave empty to omit this section from exports.
+      </p>
+
+      {entries.map((lang, index) => {
+        const prefix = `language-${index}`;
+        return (
+          <div key={lang.id} className="entry-card compact-card">
+            <div className="entry-card-header">
+              <h3>Language #{index + 1}</h3>
+              <div className="row-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === 0}
+                  onClick={() => onChange(moveItem(entries, index, -1))}
+                >
+                  Move Up
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === entries.length - 1}
+                  onClick={() => onChange(moveItem(entries, index, 1))}
+                >
+                  Move Down
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost-danger"
+                  onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div className="field-grid two-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-language`}>
+                  Language <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-language`}
+                  type="text"
+                  value={lang.language}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-language`]) || undefined}
+                  placeholder="e.g., Arabic, English"
+                  onChange={(e) => updateEntry(index, { language: e.target.value })}
+                />
+                {errors[`${prefix}-language`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-language`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-proficiency`}>
+                  Proficiency <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id={`${prefix}-proficiency`}
+                  value={lang.proficiency}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-proficiency`]) || undefined}
+                  onChange={(e) =>
+                    updateEntry(index, {
+                      proficiency: e.target.value as LanguageProficiency,
+                    })
+                  }
+                >
+                  <option value="">Select proficiency</option>
+                  {LANGUAGE_PROFICIENCIES.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+                {errors[`${prefix}-proficiency`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-proficiency`]}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => onChange([...entries, createEmptyLanguage()])}
+      >
+        + Add Language
+      </button>
+    </section>
+  );
+}
+
+interface ExtracurricularSectionProps {
+  entries: ExtracurricularEntry[];
+  errors: ErrorMap;
+  onChange: (next: ExtracurricularEntry[]) => void;
+}
+
+export function ExtracurricularSection({
+  entries,
+  errors,
+  onChange,
+}: ExtracurricularSectionProps) {
+  const updateEntry = (index: number, patch: Partial<ExtracurricularEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-heading-extracurriculars">
+      <div className="section-header-row">
+        <h2 id="section-heading-extracurriculars">9. Extracurricular Activities</h2>
+        <span className="section-optional-tag">Optional</span>
+      </div>
+      <p className="field-hint">
+        Include student clubs, leadership, volunteering, mentoring, or competitions where you can
+        describe an actual responsibility or outcome rather than membership alone. Leave empty to
+        omit this section from exports.
+      </p>
+
+      <BulletWritingGuide contextLabel="Extracurricular Activities" />
+
+      {entries.map((extra, index) => {
+        const prefix = `extracurricular-${index}`;
+        const limits = BULLET_LIMITS[extra.priority];
+        return (
+          <div key={extra.id} className="entry-card">
+            <div className="entry-card-header">
+              <h3>Activity #{index + 1}</h3>
+              <div className="row-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === 0}
+                  onClick={() => onChange(moveItem(entries, index, -1))}
+                >
+                  Move Up
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === entries.length - 1}
+                  onClick={() => onChange(moveItem(entries, index, 1))}
+                >
+                  Move Down
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost-danger"
+                  onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div className="field-grid two-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-role`}>
+                  Role or activity name <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-role`}
+                  type="text"
+                  value={extra.role}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-role`]) || undefined}
+                  placeholder="e.g., Peer Mentor"
+                  onChange={(e) => updateEntry(index, { role: e.target.value })}
+                />
+                {errors[`${prefix}-role`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-role`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-organization`}>
+                  Organization or program{' '}
+                  <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-organization`}
+                  type="text"
+                  value={extra.organization}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-organization`]) || undefined}
+                  placeholder="e.g., University AI Club"
+                  onChange={(e) => updateEntry(index, { organization: e.target.value })}
+                />
+                {errors[`${prefix}-organization`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-organization`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-priority`}>
+                  Entry priority (editor only){' '}
+                  <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id={`${prefix}-priority`}
+                  value={extra.priority}
+                  onChange={(e) =>
+                    updateEntry(index, { priority: e.target.value as EntryPriority })
+                  }
+                >
+                  <option value="key">Key activity (3–5 bullets)</option>
+                  <option value="supporting">Supporting activity (1–2 bullets)</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-startMonth`}>
+                  Start month <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id={`${prefix}-startMonth`}
+                  value={extra.startMonth}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-startMonth`]) || undefined}
+                  onChange={(e) => updateEntry(index, { startMonth: e.target.value })}
+                >
+                  <option value="">Select month</option>
+                  {MONTHS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                {errors[`${prefix}-startMonth`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-startMonth`]}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-startYear`}>
+                  Start year <span className="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id={`${prefix}-startYear`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={extra.startYear}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors[`${prefix}-startYear`]) || undefined}
+                  placeholder="e.g., 2025"
+                  onChange={(e) => updateEntry(index, { startYear: e.target.value })}
+                />
+                {errors[`${prefix}-startYear`] && (
+                  <p className="field-error" role="alert">
+                    {errors[`${prefix}-startYear`]}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="checkbox-field">
+              <input
+                id={`${prefix}-isPresent`}
+                type="checkbox"
+                checked={extra.isPresent}
+                onChange={(e) => updateEntry(index, { isPresent: e.target.checked })}
+              />
+              <label htmlFor={`${prefix}-isPresent`}>Present (currently active)</label>
+            </div>
+
+            {!extra.isPresent && (
+              <div className="field-grid two-col">
+                <div className="field">
+                  <label htmlFor={`${prefix}-endMonth`}>
+                    End month <span className="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <select
+                    id={`${prefix}-endMonth`}
+                    value={extra.endMonth}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors[`${prefix}-endMonth`]) || undefined}
+                    onChange={(e) => updateEntry(index, { endMonth: e.target.value })}
+                  >
+                    <option value="">Select month</option>
+                    {MONTHS.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors[`${prefix}-endMonth`] && (
+                    <p className="field-error" role="alert">
+                      {errors[`${prefix}-endMonth`]}
+                    </p>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor={`${prefix}-endYear`}>
+                    End year <span className="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id={`${prefix}-endYear`}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={extra.endYear}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors[`${prefix}-endYear`]) || undefined}
+                    placeholder="e.g., 2025"
+                    onChange={(e) => updateEntry(index, { endYear: e.target.value })}
+                  />
+                  {errors[`${prefix}-endYear`] && (
+                    <p className="field-error" role="alert">
+                      {errors[`${prefix}-endYear`]}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <BulletListEditor
+              idPrefix={prefix}
+              label="Contribution bullets"
+              bullets={extra.bullets}
+              minBullets={limits.min}
+              maxBullets={limits.max}
+              errorMessage={errors[`${prefix}-bullet-0`]}
+              onChange={(bullets) => updateEntry(index, { bullets })}
+            />
+          </div>
+        );
+      })}
+
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => onChange([...entries, createEmptyExtracurricular()])}
+      >
+        + Add Extracurricular Activity
+      </button>
+    </section>
+  );
+}

@@ -1,0 +1,104 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import App from '../App';
+import { STORAGE_KEY } from '../model/storage';
+
+describe('ATS CV Builder UI workflows', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('starts empty when no saved draft exists and blocks export with field-specific errors', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const nameInput = screen.getByLabelText(/Full name/i);
+    expect(nameInput).toHaveValue('');
+
+    await user.click(screen.getByRole('button', { name: /Export Plain Text/i }));
+    expect(document.getElementById('contact-fullName-error')).toHaveTextContent(
+      /Full name is required/i,
+    );
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('loads the Bakhom Ramzy example, requires confirmation before clearing, and saves only on explicit Save Draft', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    expect(screen.getByLabelText(/Full name/i)).toHaveValue('Bakhom Ramzy');
+    expect(screen.getByText(/Example Draft Loaded/i)).toBeInTheDocument();
+
+    // Not auto-saved until Save Draft is clicked
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /Save Draft/i }));
+    expect(window.localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+
+    // Clear Draft asks for confirmation on populated draft
+    await user.click(screen.getByRole('button', { name: /Clear Draft/i }));
+    const dialog = screen.getByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: /Clear Draft/i }));
+
+    expect(screen.getByLabelText(/Full name/i)).toHaveValue('');
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('preserves manual Career Objective edits when unrelated fields change', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    const objArea = screen.getByLabelText(/Career Objective paragraph/i);
+    await user.clear(objArea);
+    await user.type(objArea, 'Custom manual objective that must remain untouched.');
+
+    const roleInput = screen.getByLabelText(/Target job title/i);
+    await user.clear(roleInput);
+    await user.type(roleInput, 'ML Engineer');
+
+    expect(objArea).toHaveValue('Custom manual objective that must remain untouched.');
+  });
+
+  it('preserves bullet text and immediately revalidates when Experience priority changes', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    // Trigger validation state once
+    await user.click(screen.getByRole('button', { name: /Export Plain Text/i }));
+
+    // Example experience has 2 bullets and priority = supporting
+    const prioritySelect = screen.getByLabelText(/Entry priority/i);
+    expect(prioritySelect).toHaveValue('supporting');
+
+    const firstBullet = document.getElementById('experience-0-bullet-0') as HTMLTextAreaElement;
+    const originalText = firstBullet.value;
+
+    // Switch to key (requires 3-5 bullets) -> keeps text and shows count error
+    await user.selectOptions(prioritySelect, 'key');
+    expect(firstBullet).toHaveValue(originalText);
+    expect(document.getElementById('experience-0-error')).toHaveTextContent(
+      /Requires 3–5 non-blank contribution bullets/i,
+    );
+  });
+
+  it('supports keyboard-accessible bullet reordering with Move Up and Move Down', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    const b1El = document.getElementById('experience-0-bullet-0') as HTMLTextAreaElement;
+    const b2El = document.getElementById('experience-0-bullet-1') as HTMLTextAreaElement;
+    const b1Before = b1El.value;
+    const b2Before = b2El.value;
+
+    const moveDownButtons = screen.getAllByRole('button', { name: /Move bullet 1 down/i });
+    await user.click(moveDownButtons[0]);
+
+    expect(document.getElementById('experience-0-bullet-0')).toHaveValue(b2Before);
+    expect(document.getElementById('experience-0-bullet-1')).toHaveValue(b1Before);
+  });
+});

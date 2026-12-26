@@ -1,0 +1,53 @@
+import { buildExportFilename } from '../model/normalize';
+import type { NormalizedCV } from '../model/types';
+import { generateDocxBlob } from './docx';
+import { generatePdf } from './pdf';
+import { generatePlainText } from './txt';
+
+export const MIME_TYPES = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain;charset=utf-8',
+} as const;
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1500);
+}
+
+export async function exportCvAsPdf(cv: NormalizedCV): Promise<{
+  filename: string;
+  pageCount: number;
+}> {
+  const { bytes, pageCount } = await generatePdf(cv);
+  const filename = buildExportFilename(cv.contact.fullName, 'pdf');
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: MIME_TYPES.pdf });
+  triggerBlobDownload(blob, filename);
+  return { filename, pageCount };
+}
+
+export async function exportCvAsDocx(cv: NormalizedCV): Promise<{ filename: string }> {
+  const rawBlob = await generateDocxBlob(cv);
+  const blob = new Blob([rawBlob], { type: MIME_TYPES.docx });
+  const filename = buildExportFilename(cv.contact.fullName, 'docx');
+  triggerBlobDownload(blob, filename);
+  return { filename };
+}
+
+export function exportCvAsTxt(cv: NormalizedCV): { filename: string } {
+  const text = generatePlainText(cv);
+  const filename = buildExportFilename(cv.contact.fullName, 'txt');
+  const blob = new Blob([text], { type: MIME_TYPES.txt });
+  triggerBlobDownload(blob, filename);
+  return { filename };
+}

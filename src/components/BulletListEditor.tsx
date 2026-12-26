@@ -1,0 +1,145 @@
+import { analyzeBulletVagueness } from '../model/guidance';
+import { countNonEmptyBullets } from '../model/validation';
+
+interface BulletListEditorProps {
+  idPrefix: string;
+  label: string;
+  bullets: string[];
+  minBullets: number;
+  maxBullets?: number;
+  errorMessage?: string;
+  onChange: (bullets: string[]) => void;
+}
+
+export function BulletListEditor({
+  idPrefix,
+  label,
+  bullets,
+  minBullets,
+  maxBullets,
+  errorMessage,
+  onChange,
+}: BulletListEditorProps) {
+  const nonEmptyCount = countNonEmptyBullets(bullets);
+  const rangeText =
+    maxBullets !== undefined ? `${minBullets}–${maxBullets}` : `${minBullets}+`;
+  const countInRange =
+    nonEmptyCount >= minBullets && (maxBullets === undefined || nonEmptyCount <= maxBullets);
+
+  const updateBullet = (index: number, value: string) => {
+    const next = [...bullets];
+    next[index] = value;
+    onChange(next);
+  };
+
+  const addBullet = () => {
+    onChange([...bullets, '']);
+  };
+
+  const removeBullet = (index: number) => {
+    if (bullets.length <= 1) {
+      onChange(['']);
+      return;
+    }
+    onChange(bullets.filter((_, i) => i !== index));
+  };
+
+  const moveBullet = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= bullets.length) return;
+    const next = [...bullets];
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange(next);
+  };
+
+  return (
+    <div className="bullet-editor">
+      <div className="bullet-editor-header">
+        <span className="field-label">
+          {label} <span className="required-star" aria-hidden="true">*</span>
+        </span>
+        <span
+          className={`bullet-count-badge ${countInRange ? 'is-valid' : 'is-warning'}`}
+          aria-live="polite"
+        >
+          {nonEmptyCount} non-blank / {rangeText} required
+        </span>
+      </div>
+
+      {errorMessage && (
+        <p id={`${idPrefix}-error`} className="field-error" role="alert">
+          {errorMessage}
+        </p>
+      )}
+
+      <div className="bullet-list">
+        {bullets.map((bullet, idx) => {
+          const suggestions = analyzeBulletVagueness(bullet);
+          const inputId = `${idPrefix}-bullet-${idx}`;
+          return (
+            <div key={idx} className="bullet-row">
+              <div className="bullet-row-controls">
+                <label htmlFor={inputId} className="sr-only">
+                  {label} bullet {idx + 1}
+                </label>
+                <textarea
+                  id={inputId}
+                  rows={2}
+                  value={bullet}
+                  aria-required={idx === 0 ? 'true' : undefined}
+                  aria-invalid={idx === 0 && Boolean(errorMessage) ? 'true' : undefined}
+                  aria-describedby={
+                    idx === 0 && errorMessage ? `${idPrefix}-error` : undefined
+                  }
+                  placeholder="Describe what you personally built, tested, or improved and the concrete outcome..."
+                  onChange={(e) => updateBullet(idx, e.target.value)}
+                />
+                <div className="row-action-buttons">
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    onClick={() => moveBullet(idx, -1)}
+                    disabled={idx === 0}
+                    aria-label={`Move bullet ${idx + 1} up`}
+                  >
+                    Move Up
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    onClick={() => moveBullet(idx, 1)}
+                    disabled={idx === bullets.length - 1}
+                    aria-label={`Move bullet ${idx + 1} down`}
+                  >
+                    Move Down
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost-danger"
+                    onClick={() => removeBullet(idx)}
+                    aria-label={`Remove bullet ${idx + 1}`}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              {suggestions.length > 0 && (
+                <ul className="advisory-list" aria-label="Writing suggestions">
+                  {suggestions.map((s) => (
+                    <li key={s.phrase} className="advisory-item">
+                      <strong>Tip (“{s.phrase}”):</strong> {s.suggestion}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <button type="button" className="btn btn-small btn-secondary" onClick={addBullet}>
+        + Add Bullet
+      </button>
+    </div>
+  );
+}
