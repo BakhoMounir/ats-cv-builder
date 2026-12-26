@@ -421,7 +421,7 @@ export function CvPreview({
                 {cv.skills.categories.length > 0 ? (
                   <>
                     {cv.skills.categories.map((cat, idx) => (
-                      <p key={cat.id} className="cv-detail-line">
+                      <p key={cat.id} className="cv-skill-row">
                         <span
                           {...jumpProps(
                             `skills-category-${idx}-items`,
@@ -430,7 +430,8 @@ export function CvPreview({
                         >
                           {cat.name ? (
                             <>
-                              <strong>{cat.name}:</strong> {cat.items.join(', ')}
+                              <strong className="cv-skill-cat-label">{cat.name}</strong>
+                              {cat.items.join(', ')}
                             </>
                           ) : (
                             cat.items.join(', ')
@@ -439,9 +440,10 @@ export function CvPreview({
                       </p>
                     ))}
                     {cv.skills.technical.length > 0 && (
-                      <p className="cv-detail-line">
+                      <p className="cv-skill-row">
                         <span {...jumpProps('skills-technical-input', 'Additional Skills')}>
-                          <strong>Additional:</strong> {cv.skills.technical.join(', ')}
+                          <strong className="cv-skill-cat-label">Additional</strong>
+                          {cv.skills.technical.join(', ')}
                         </span>
                       </p>
                     )}

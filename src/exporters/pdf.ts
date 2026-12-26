@@ -588,9 +588,9 @@ export async function generatePdf(
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
-  const drawLabeledLine = (label: string, value: string) => {
-    const prefix = `${label}: `;
-    const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE);
+  const drawLabeledLine = (label: string, value: string, separator = ': ', extraGap = 0) => {
+    const prefix = `${label}${separator}`;
+    const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE) + extraGap;
     const firstLineMaxW = Math.max(40, CONTENT_WIDTH - prefixW);
 
     // Wrap value accounting for the bold prefix on line 0
@@ -921,8 +921,9 @@ export async function generatePdf(
       cv.skills.categories.forEach((cat, idx) => {
         const joined = cat.items.join(', ');
         const m = cat.name
-          ? drawLabeledLine(cat.name, joined)
+          ? drawLabeledLine(cat.name, joined, '  ', 3)
           : drawParagraph(joined);
+        y -= 1.5;
         layoutItems.push({
           id: `skills-category-${idx}`,
           fieldId: `skills-category-${idx}-items`,
@@ -934,12 +935,13 @@ export async function generatePdf(
           startPage: m.startPage,
           endPage: m.endPage,
           lineCount: m.lineCount,
-          excerpt: makeExcerpt(cat.name ? `${cat.name}: ${joined}` : joined),
+          excerpt: makeExcerpt(cat.name ? `${cat.name}  ${joined}` : joined),
         });
       });
       if (cv.skills.technical.length > 0) {
         const joined = cv.skills.technical.join(', ');
-        const m = drawLabeledLine('Additional', joined);
+        const m = drawLabeledLine('Additional', joined, '  ', 3);
+        y -= 1.5;
         layoutItems.push({
           id: 'skills-technical',
           fieldId: 'skills-technical-input',

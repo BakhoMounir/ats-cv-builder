@@ -175,6 +175,18 @@
   text-justify: inter-word;
 }
 
+.cv-skill-row {
+  margin: 3.5px 0 0;
+  line-height: 1.45;
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+.cv-skill-cat-label {
+  font-weight: 700;
+  margin-right: 9px;
+}
+
 .cv-muted {
   color: #474747;
 }

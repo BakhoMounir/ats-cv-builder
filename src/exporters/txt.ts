@@ -104,10 +104,10 @@ export function generatePlainText(cv: NormalizedCV): string {
     if (cv.skills.categories.length > 0) {
       cv.skills.categories.forEach((cat) => {
         const joined = cat.items.join(', ');
-        lines.push(cat.name ? `${cat.name}: ${joined}` : joined);
+        lines.push(cat.name ? `${cat.name}  ${joined}` : joined);
       });
       if (cv.skills.technical.length > 0) {
-        lines.push(`Additional: ${cv.skills.technical.join(', ')}`);
+        lines.push(`Additional  ${cv.skills.technical.join(', ')}`);
       }
     } else {
       lines.push(`Technical Skills: ${cv.skills.technical.join(', ')}`);

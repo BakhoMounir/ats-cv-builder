@@ -123,13 +123,18 @@ function makeBodyParagraph(text: string, color = COLOR_TEXT): Paragraph {
   });
 }
 
-function makeLabeledParagraph(label: string, value: string): Paragraph {
+function makeLabeledParagraph(
+  label: string,
+  value: string,
+  separator = ': ',
+  afterSpacing = 40,
+): Paragraph {
   return new Paragraph({
     alignment: AlignmentType.JUSTIFIED,
-    spacing: { before: 0, after: 40 },
+    spacing: { before: 0, after: afterSpacing },
     children: [
       new TextRun({
-        text: `${label}: `,
+        text: `${label}${separator}`,
         bold: true,
         font: FONT_FAMILY,
         size: 19.5,
@@ -367,13 +372,13 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       cv.skills.categories.forEach((cat) => {
         const joined = cat.items.join(', ');
         if (cat.name) {
-          children.push(makeLabeledParagraph(cat.name, joined));
+          children.push(makeLabeledParagraph(cat.name, joined, '  ', 55));
         } else {
           children.push(makeBodyParagraph(joined));
         }
       });
       if (cv.skills.technical.length > 0) {
-        children.push(makeLabeledParagraph('Additional', cv.skills.technical.join(', ')));
+        children.push(makeLabeledParagraph('Additional', cv.skills.technical.join(', '), '  ', 55));
       }
     } else {
       children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));

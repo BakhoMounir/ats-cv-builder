@@ -1258,7 +1258,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   const genericSkillPrefixRe = /^(?:technical\s+skills?|skills?|additional|other)$/i;
 
   for (const line of skillLines) {
-    const labelMatch = line.match(/^([^,;—–:]{2,45})\s*(?:—|–|:)\s+(.+)$/);
+    const labelMatch = line.match(/^([^,;—–:]{2,45})(?:\s*(?:—|–|:)\s+|\s{2,})(.+)$/);
     if (labelMatch) {
       const catName = labelMatch[1].trim();
       const rest = labelMatch[2].trim();
