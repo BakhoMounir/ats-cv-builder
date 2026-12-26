@@ -348,8 +348,16 @@ export function App() {
           <div className="brand-copy">
             <h1 className="app-title">ATS CV Builder</h1>
             <p className="app-subtitle">
-              100% browser-only CV studio for final-year students — no account, no server, no
-              tracking.
+              100% browser-only CV studio for final-year students — works with{' '}
+              <a
+                href="https://chatgpt.com/skills?skill_id=6b2fded9db048191b0f2bfb92d471510"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="skill-credit-link"
+              >
+                Student CV Reviewer (<code>review-student-cv</code>)
+              </a>{' '}
+              Markdown output (<code>cv-revised.md</code>).
             </p>
           </div>
         </div>

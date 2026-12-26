@@ -235,8 +235,9 @@ export function ImportCvModal({
               Import existing CV
             </h2>
             <p className="field-hint">
-              100% browser-only extraction. Your file and extracted text never leave your device
-              and are cleared when you close this dialog.
+              100% browser-only extraction. Supports <code>cv-revised.md</code> from the{' '}
+              <strong>Student CV Reviewer</strong> (<code>review-student-cv</code>) skill, plus PDF,
+              Word, Markdown, and plain text. Your file never leaves your device.
             </p>
           </div>
           <button
@@ -304,12 +305,14 @@ export function ImportCvModal({
                 </div>
               ) : (
                 <div className="field">
-                  <label htmlFor="import-paste-textarea">Paste your CV text</label>
+                  <label htmlFor="import-paste-textarea">
+                    Paste your CV text or <code>cv-revised.md</code> from Student CV Reviewer
+                  </label>
                   <textarea
                     id="import-paste-textarea"
                     rows={10}
                     value={pastedText}
-                    placeholder="Paste text copied from your CV or OCR tool here..."
+                    placeholder="Paste cv-revised.md from the Student CV Reviewer (review-student-cv) skill, or text copied from any CV..."
                     onChange={(e) => setPastedText(e.target.value)}
                   />
                   <div className="import-paste-actions">

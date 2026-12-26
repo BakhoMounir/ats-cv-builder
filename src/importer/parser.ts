@@ -1392,6 +1392,12 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     }
   }
 
+  if (doc.lines.some((l) => /\[unreadable\s*[—–-]\s*page\s+\d+\]/i.test(l.text))) {
+    warnings.push(
+      'This file contains [unreadable — page N] markers from OCR/extraction. Review and replace those placeholders before exporting.',
+    );
+  }
+
   if (doc.ambiguousLayout) {
     needsReview['layout'] =
       'Ambiguous multi-column or table layout detected—review all mapped fields and unmapped text.';
