@@ -16,13 +16,14 @@ import {
   type ErrorMap,
 } from './components/EditorSections';
 import { exportCvAsDocx, exportCvAsPdf, exportCvAsTxt } from './exporters/download';
-import { PdfGlyphError, generatePdf } from './exporters/pdf';
+import { MAX_CV_PAGES, PdfGlyphError, generatePdf } from './exporters/pdf';
 import {
   EXAMPLE_PRESETS,
   createExampleDraft,
   type ExamplePresetId,
 } from './model/example';
 import { normalizeCV } from './model/normalize';
+import { buildShortenSuggestions, type ShortenSuggestion } from './model/shortenAdvice';
 import {
   clearDraftFromStorage,
   createEmptyDraft,
@@ -63,8 +64,11 @@ export function App() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<null | 'export' | 'example'>(null);
   const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
+  const [isCheckingPageCount, setIsCheckingPageCount] = useState(false);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfPageError, setPdfPageError] = useState<string | null>(null);
+  const [shortenSuggestions, setShortenSuggestions] = useState<ShortenSuggestion[]>([]);
+  const [pageLimitBlocked, setPageLimitBlocked] = useState(false);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -98,9 +102,12 @@ export function App() {
 
   const normalizedCv = useMemo(() => normalizeCV(draft), [draft]);
 
+  const allValidationErrors: ValidationError[] = useMemo(() => validateDraft(draft), [draft]);
+  const isDraftValid = allValidationErrors.length === 0;
+
   const validationErrors: ValidationError[] = useMemo(
-    () => (hasAttemptedExport ? validateDraft(draft) : []),
-    [draft, hasAttemptedExport],
+    () => (hasAttemptedExport ? allValidationErrors : []),
+    [allValidationErrors, hasAttemptedExport],
   );
 
   const errorMap: ErrorMap = useMemo(() => {
@@ -113,32 +120,47 @@ export function App() {
     return map;
   }, [validationErrors]);
 
-  // Compute live PDF page count in browser environments where fetch + font assets are available
+  // Compute live PDF page count and shorten suggestions after edits settle without stealing focus
   useEffect(() => {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     if (!isDraftPopulated(draft)) {
+      setIsCheckingPageCount(false);
       setPdfPageCount(null);
       setPdfPageError(null);
+      setShortenSuggestions([]);
+      setPageLimitBlocked(false);
       return;
     }
 
     let cancelled = false;
+    setIsCheckingPageCount(true);
     const timer = window.setTimeout(() => {
       generatePdf(normalizedCv)
         .then((res) => {
           if (cancelled) return;
           setPdfPageCount(res.pageCount);
           setPdfPageError(null);
+          if (res.pageCount > MAX_CV_PAGES) {
+            setShortenSuggestions(
+              buildShortenSuggestions(draft, normalizedCv, res.layoutItems, res.pageCount),
+            );
+          } else {
+            setShortenSuggestions([]);
+            setPageLimitBlocked(false);
+          }
         })
         .catch((err: unknown) => {
           if (cancelled) return;
+          setPdfPageCount(null);
+          setShortenSuggestions([]);
           if (err instanceof PdfGlyphError) {
-            setPdfPageCount(null);
             setPdfPageError(err.message);
           } else {
-            setPdfPageCount(null);
             setPdfPageError(null);
           }
+        })
+        .finally(() => {
+          if (!cancelled) setIsCheckingPageCount(false);
         });
     }, 300);
 
@@ -147,6 +169,19 @@ export function App() {
       window.clearTimeout(timer);
     };
   }, [draft, normalizedCv]);
+
+  const focusShortenPanel = useCallback(() => {
+    setMobileView('preview');
+    window.requestAnimationFrame(() => {
+      const heading = document.getElementById('what-to-shorten-heading');
+      if (heading) {
+        if (typeof heading.scrollIntoView === 'function') {
+          heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        heading.focus();
+      }
+    });
+  }, []);
 
   const focusField = useCallback((fieldId: string) => {
     setMobileView('edit');
@@ -174,11 +209,37 @@ export function App() {
     }
 
     setIsExporting(format);
+    setIsCheckingPageCount(true);
+    setStatusTone('info');
+    setStatusMessage('Checking page count…');
+
     try {
+      // Always re-measure the current draft with the actual A4 PDF renderer before exporting
+      const pdfCheck = await generatePdf(normalizedCv);
+      setPdfPageCount(pdfCheck.pageCount);
+      setPdfPageError(null);
+
+      if (pdfCheck.pageCount > MAX_CV_PAGES) {
+        const suggestions = buildShortenSuggestions(
+          draft,
+          normalizedCv,
+          pdfCheck.layoutItems,
+          pdfCheck.pageCount,
+        );
+        setShortenSuggestions(suggestions);
+        setPageLimitBlocked(true);
+        setStatusTone('error');
+        setStatusMessage(
+          `Your CV is ${pdfCheck.pageCount} pages. Shorten it to 2 pages or fewer to export. (Word pagination can vary by viewer; plain text uses the A4 PDF page count as its reference.)`,
+        );
+        return;
+      }
+
+      setShortenSuggestions([]);
+      setPageLimitBlocked(false);
+
       if (format === 'pdf') {
-        const result = await exportCvAsPdf(normalizedCv);
-        setPdfPageCount(result.pageCount);
-        setPdfPageError(null);
+        const result = await exportCvAsPdf(normalizedCv, pdfCheck);
         setStatusTone('success');
         setStatusMessage(
           `Downloaded ${result.filename} (${result.pageCount} ${result.pageCount === 1 ? 'page' : 'pages'}).`,
@@ -186,20 +247,26 @@ export function App() {
       } else if (format === 'docx') {
         const result = await exportCvAsDocx(normalizedCv);
         setStatusTone('success');
-        setStatusMessage(`Downloaded ${result.filename}.`);
+        setStatusMessage(
+          `Downloaded ${result.filename} (A4 PDF reference: ${pdfCheck.pageCount} ${pdfCheck.pageCount === 1 ? 'page' : 'pages'}).`,
+        );
       } else {
         const result = exportCvAsTxt(normalizedCv);
         setStatusTone('success');
-        setStatusMessage(`Downloaded ${result.filename}.`);
+        setStatusMessage(
+          `Downloaded ${result.filename} (A4 PDF reference: ${pdfCheck.pageCount} ${pdfCheck.pageCount === 1 ? 'page' : 'pages'}).`,
+        );
       }
     } catch (err: unknown) {
       setStatusTone('error');
       const msg =
         err instanceof Error
           ? err.message
-          : 'An unexpected error occurred while generating the file.';
+          : 'The PDF renderer failed while checking page count. Your draft is intact.';
+      setPdfPageError(msg);
       setStatusMessage(msg);
     } finally {
+      setIsCheckingPageCount(false);
       setIsExporting(null);
     }
   };
@@ -393,7 +460,16 @@ export function App() {
         role={statusTone === 'error' ? 'alert' : 'status'}
         aria-live={statusTone === 'error' ? 'assertive' : 'polite'}
       >
-        {statusMessage}
+        <span>{statusMessage}</span>
+        {(pageLimitBlocked || (pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES)) && (
+          <button
+            type="button"
+            className="btn btn-small btn-secondary status-inline-action"
+            onClick={focusShortenPanel}
+          >
+            Review what to shorten
+          </button>
+        )}
       </div>
 
       {draft.isExample && (
@@ -528,8 +604,12 @@ export function App() {
           <CvPreview
             cv={normalizedCv}
             pdfPageCount={pdfPageCount}
+            isCheckingPageCount={isCheckingPageCount}
             pdfPageError={pdfPageError}
+            shortenSuggestions={shortenSuggestions}
+            isDraftValid={isDraftValid}
             isExample={draft.isExample}
+            onJumpToField={focusField}
           />
         </aside>
       </main>

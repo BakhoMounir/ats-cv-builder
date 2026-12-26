@@ -1,7 +1,7 @@
 import { buildExportFilename } from '../model/normalize';
 import type { NormalizedCV } from '../model/types';
 import { generateDocxBlob } from './docx';
-import { generatePdf } from './pdf';
+import { generatePdf, type PdfGenerationResult } from './pdf';
 import { generatePlainText } from './txt';
 
 export const MIME_TYPES = {
@@ -21,15 +21,20 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   anchor.click();
   document.body.removeChild(anchor);
   setTimeout(() => {
-    URL.revokeObjectURL(url);
+    if (typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
   }, 1500);
 }
 
-export async function exportCvAsPdf(cv: NormalizedCV): Promise<{
+export async function exportCvAsPdf(
+  cv: NormalizedCV,
+  precomputed?: PdfGenerationResult,
+): Promise<{
   filename: string;
   pageCount: number;
 }> {
-  const { bytes, pageCount } = await generatePdf(cv);
+  const { bytes, pageCount } = precomputed ?? (await generatePdf(cv));
   const filename = buildExportFilename(cv.contact.fullName, 'pdf');
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: MIME_TYPES.pdf });
   triggerBlobDownload(blob, filename);

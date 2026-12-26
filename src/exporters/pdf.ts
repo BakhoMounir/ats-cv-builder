@@ -5,15 +5,49 @@ import boldFontUrl from '../assets/fonts/LiberationSans-Bold.ttf?url';
 import italicFontUrl from '../assets/fonts/LiberationSans-Italic.ttf?url';
 import type { NormalizedCV } from '../model/types';
 
+export const MAX_CV_PAGES = 2;
+
 export interface PdfFontBytes {
   regular: Uint8Array;
   bold: Uint8Array;
   italic: Uint8Array;
 }
 
+export interface PdfLayoutItem {
+  id: string;
+  fieldId: string;
+  section:
+    | 'objective'
+    | 'education'
+    | 'experience'
+    | 'projects'
+    | 'certificates'
+    | 'skills'
+    | 'languages'
+    | 'extracurriculars';
+  entryId?: string;
+  entryIndex?: number;
+  entryTitle?: string;
+  bulletIndex?: number;
+  kind:
+    | 'objective'
+    | 'entry'
+    | 'bullet'
+    | 'coursework'
+    | 'activities'
+    | 'certificate'
+    | 'skills'
+    | 'languages';
+  startPage: number;
+  endPage: number;
+  lineCount: number;
+  excerpt: string;
+}
+
 export interface PdfGenerationResult {
   bytes: Uint8Array;
   pageCount: number;
+  layoutItems: PdfLayoutItem[];
 }
 
 export class PdfGlyphError extends Error {
@@ -258,11 +292,19 @@ export async function generatePdf(
   const italic = await doc.embedFont(fontsBytes.italic, { subset: true });
 
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  let currentPageNumber = 1;
   let y = PAGE_HEIGHT - MARGIN_TOP;
+  const layoutItems: PdfLayoutItem[] = [];
 
   const startNewPage = () => {
     page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    currentPageNumber += 1;
     y = PAGE_HEIGHT - MARGIN_TOP;
+  };
+
+  const makeExcerpt = (text: string, maxLen = 78): string => {
+    const clean = text.trim().replace(/\s+/g, ' ');
+    return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
   };
 
   const ensureSpace = (neededHeight: number) => {
@@ -492,18 +534,31 @@ export async function generatePdf(
 
   const drawParagraph = (text: string, font: PDFFont = regular, color = COLOR_TEXT) => {
     const lines = wrapText(text, font, BODY_SIZE, CONTENT_WIDTH);
+    let startPage = currentPageNumber;
+    let started = false;
     for (const line of lines) {
       ensureSpace(LINE_HEIGHT_BODY);
+      if (!started) {
+        startPage = currentPageNumber;
+        started = true;
+      }
       page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font, color });
       y -= LINE_HEIGHT_BODY;
     }
+    return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
   const drawLabeledLine = (label: string, value: string) => {
     const full = `${label}: ${value}`;
     const lines = wrapText(full, regular, BODY_SIZE, CONTENT_WIDTH);
+    let startPage = currentPageNumber;
+    let started = false;
     lines.forEach((line, index) => {
       ensureSpace(LINE_HEIGHT_BODY);
+      if (!started) {
+        startPage = currentPageNumber;
+        started = true;
+      }
       if (index === 0) {
         const prefix = `${label}: `;
         const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE);
@@ -523,12 +578,19 @@ export async function generatePdf(
       }
       y -= LINE_HEIGHT_BODY;
     });
+    return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
   const drawBullet = (text: string) => {
     const lines = wrapText(text, regular, BODY_SIZE, CONTENT_WIDTH - BULLET_INDENT);
+    let startPage = currentPageNumber;
+    let started = false;
     lines.forEach((line, idx) => {
       ensureSpace(LINE_HEIGHT_BODY);
+      if (!started) {
+        startPage = currentPageNumber;
+        started = true;
+      }
       if (idx === 0) {
         page.drawText('•', { x: MARGIN_X + 2, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
       }
@@ -541,6 +603,7 @@ export async function generatePdf(
       });
       y -= LINE_HEIGHT_BODY;
     });
+    return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
   // 1. Contact Header (Centered)
@@ -562,7 +625,17 @@ export async function generatePdf(
   // 2. Career Objective
   if (cv.objective) {
     drawSectionHeading('Career Objective');
-    drawParagraph(cv.objective);
+    const metrics = drawParagraph(cv.objective);
+    layoutItems.push({
+      id: 'objective',
+      fieldId: 'objective-text',
+      section: 'objective',
+      kind: 'objective',
+      startPage: metrics.startPage,
+      endPage: metrics.endPage,
+      lineCount: metrics.lineCount,
+      excerpt: makeExcerpt(cv.objective),
+    });
     y -= 2;
   }
 
@@ -571,16 +644,60 @@ export async function generatePdf(
     drawSectionHeading('Education');
     cv.education.forEach((edu, idx) => {
       if (idx > 0) y -= 5;
+      const entryStartPage = currentPageNumber;
       drawEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel);
+      let totalLines = 1;
       if (edu.gpaText) {
-        drawParagraph(edu.gpaText);
+        const m = drawParagraph(edu.gpaText);
+        totalLines += m.lineCount;
       }
       if (edu.relevantCoursework) {
-        drawLabeledLine('Relevant Coursework', edu.relevantCoursework);
+        const m = drawLabeledLine('Relevant Coursework', edu.relevantCoursework);
+        totalLines += m.lineCount;
+        layoutItems.push({
+          id: `edu-${edu.id}-coursework`,
+          fieldId: `education-${idx}-coursework`,
+          section: 'education',
+          entryId: edu.id,
+          entryIndex: idx,
+          entryTitle: edu.degreeName || edu.universityName,
+          kind: 'coursework',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(edu.relevantCoursework),
+        });
       }
       if (edu.academicActivities) {
-        drawLabeledLine('Academic Activities', edu.academicActivities);
+        const m = drawLabeledLine('Academic Activities', edu.academicActivities);
+        totalLines += m.lineCount;
+        layoutItems.push({
+          id: `edu-${edu.id}-activities`,
+          fieldId: `education-${idx}-activities`,
+          section: 'education',
+          entryId: edu.id,
+          entryIndex: idx,
+          entryTitle: edu.degreeName || edu.universityName,
+          kind: 'activities',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(edu.academicActivities),
+        });
       }
+      layoutItems.push({
+        id: `edu-${edu.id}`,
+        fieldId: `education-${idx}-degreeName`,
+        section: 'education',
+        entryId: edu.id,
+        entryIndex: idx,
+        entryTitle: edu.degreeName || edu.universityName,
+        kind: 'entry',
+        startPage: entryStartPage,
+        endPage: currentPageNumber,
+        lineCount: totalLines,
+        excerpt: makeExcerpt([edu.degreeName, edu.universityName].filter(Boolean).join(' — ')),
+      });
     });
     y -= 2;
   }
@@ -590,8 +707,40 @@ export async function generatePdf(
     drawSectionHeading('Experience');
     cv.experience.forEach((exp, idx) => {
       if (idx > 0) y -= 5;
+      const entryStartPage = currentPageNumber;
       drawEntryHeader(exp.role, exp.organizationLine, exp.dateLabel);
-      exp.bullets.forEach((bullet) => drawBullet(bullet));
+      let totalLines = 1;
+      exp.bullets.forEach((bullet, bIdx) => {
+        const m = drawBullet(bullet);
+        totalLines += m.lineCount;
+        layoutItems.push({
+          id: `exp-${exp.id}-bullet-${bIdx}`,
+          fieldId: `experience-${idx}-bullet-${bIdx}`,
+          section: 'experience',
+          entryId: exp.id,
+          entryIndex: idx,
+          entryTitle: exp.role || exp.organization,
+          bulletIndex: bIdx,
+          kind: 'bullet',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(bullet),
+        });
+      });
+      layoutItems.push({
+        id: `exp-${exp.id}`,
+        fieldId: `experience-${idx}-role`,
+        section: 'experience',
+        entryId: exp.id,
+        entryIndex: idx,
+        entryTitle: exp.role || exp.organization,
+        kind: 'entry',
+        startPage: entryStartPage,
+        endPage: currentPageNumber,
+        lineCount: totalLines,
+        excerpt: makeExcerpt([exp.role, exp.organization].filter(Boolean).join(' — ')),
+      });
     });
     y -= 2;
   }
@@ -601,14 +750,48 @@ export async function generatePdf(
     drawSectionHeading('Projects');
     cv.projects.forEach((proj, idx) => {
       if (idx > 0) y -= 5;
+      const entryStartPage = currentPageNumber;
       drawEntryHeader(proj.titleLine, '', proj.dateLabel);
+      let totalLines = 1;
       if (proj.technologies) {
-        drawLabeledLine('Technologies', proj.technologies);
+        const m = drawLabeledLine('Technologies', proj.technologies);
+        totalLines += m.lineCount;
       }
       if (proj.url) {
         drawLinkLine('Link', proj.url, proj.url);
+        totalLines += 1;
       }
-      proj.bullets.forEach((bullet) => drawBullet(bullet));
+      proj.bullets.forEach((bullet, bIdx) => {
+        const m = drawBullet(bullet);
+        totalLines += m.lineCount;
+        layoutItems.push({
+          id: `proj-${proj.id}-bullet-${bIdx}`,
+          fieldId: `project-${idx}-bullet-${bIdx}`,
+          section: 'projects',
+          entryId: proj.id,
+          entryIndex: idx,
+          entryTitle: proj.title,
+          bulletIndex: bIdx,
+          kind: 'bullet',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(bullet),
+        });
+      });
+      layoutItems.push({
+        id: `proj-${proj.id}`,
+        fieldId: `project-${idx}-title`,
+        section: 'projects',
+        entryId: proj.id,
+        entryIndex: idx,
+        entryTitle: proj.title,
+        kind: 'entry',
+        startPage: entryStartPage,
+        endPage: currentPageNumber,
+        lineCount: totalLines,
+        excerpt: makeExcerpt(proj.titleLine),
+      });
     });
     y -= 2;
   }
@@ -618,13 +801,30 @@ export async function generatePdf(
     drawSectionHeading('Certificates and Awards');
     cv.certificates.forEach((cert, idx) => {
       if (idx > 0) y -= 4;
+      const entryStartPage = currentPageNumber;
       drawEntryHeader(cert.titleLine, cert.organization, cert.year, 0);
+      let totalLines = 1;
       if (cert.detail) {
-        drawParagraph(cert.detail, regular, COLOR_MUTED);
+        const m = drawParagraph(cert.detail, regular, COLOR_MUTED);
+        totalLines += m.lineCount;
       }
       if (cert.credentialUrl) {
         drawLinkLine('Credential', cert.credentialUrl, cert.credentialUrl);
+        totalLines += 1;
       }
+      layoutItems.push({
+        id: `cert-${cert.id}`,
+        fieldId: `certificate-${idx}-name`,
+        section: 'certificates',
+        entryId: cert.id,
+        entryIndex: idx,
+        entryTitle: cert.name,
+        kind: 'certificate',
+        startPage: entryStartPage,
+        endPage: currentPageNumber,
+        lineCount: totalLines,
+        excerpt: makeExcerpt([cert.name, cert.organization].filter(Boolean).join(' — ')),
+      });
     });
     y -= 2;
   }
@@ -632,7 +832,17 @@ export async function generatePdf(
   // 7. Skills
   if (cv.skills.technical.length > 0) {
     drawSectionHeading('Skills');
-    drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
+    const m = drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
+    layoutItems.push({
+      id: 'skills-technical',
+      fieldId: 'skills-technical-input',
+      section: 'skills',
+      kind: 'skills',
+      startPage: m.startPage,
+      endPage: m.endPage,
+      lineCount: m.lineCount,
+      excerpt: makeExcerpt(cv.skills.technical.join(', ')),
+    });
     y -= 2;
   }
 
@@ -642,7 +852,17 @@ export async function generatePdf(
     const langText = cv.languages
       .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
       .join(' | ');
-    drawParagraph(langText);
+    const m = drawParagraph(langText);
+    layoutItems.push({
+      id: 'languages',
+      fieldId: 'language-0-language',
+      section: 'languages',
+      kind: 'languages',
+      startPage: m.startPage,
+      endPage: m.endPage,
+      lineCount: m.lineCount,
+      excerpt: makeExcerpt(langText),
+    });
     y -= 2;
   }
 
@@ -651,8 +871,40 @@ export async function generatePdf(
     drawSectionHeading('Extracurricular Activities');
     cv.extracurriculars.forEach((extra, idx) => {
       if (idx > 0) y -= 5;
+      const entryStartPage = currentPageNumber;
       drawEntryHeader(extra.role, extra.organization, extra.dateLabel);
-      extra.bullets.forEach((bullet) => drawBullet(bullet));
+      let totalLines = 1;
+      extra.bullets.forEach((bullet, bIdx) => {
+        const m = drawBullet(bullet);
+        totalLines += m.lineCount;
+        layoutItems.push({
+          id: `extra-${extra.id}-bullet-${bIdx}`,
+          fieldId: `extracurricular-${idx}-bullet-${bIdx}`,
+          section: 'extracurriculars',
+          entryId: extra.id,
+          entryIndex: idx,
+          entryTitle: extra.role || extra.organization,
+          bulletIndex: bIdx,
+          kind: 'bullet',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(bullet),
+        });
+      });
+      layoutItems.push({
+        id: `extra-${extra.id}`,
+        fieldId: `extracurricular-${idx}-role`,
+        section: 'extracurriculars',
+        entryId: extra.id,
+        entryIndex: idx,
+        entryTitle: extra.role || extra.organization,
+        kind: 'entry',
+        startPage: entryStartPage,
+        endPage: currentPageNumber,
+        lineCount: totalLines,
+        excerpt: makeExcerpt([extra.role, extra.organization].filter(Boolean).join(' — ')),
+      });
     });
   }
 
@@ -660,5 +912,6 @@ export async function generatePdf(
   return {
     bytes,
     pageCount: doc.getPageCount(),
+    layoutItems,
   };
 }

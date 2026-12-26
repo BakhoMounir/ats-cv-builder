@@ -1,13 +1,29 @@
+import { MAX_CV_PAGES } from '../exporters/pdf';
+import type { ShortenSuggestion } from '../model/shortenAdvice';
 import type { NormalizedCV } from '../model/types';
+import { ShortenPanel } from './ShortenPanel';
 
 interface CvPreviewProps {
   cv: NormalizedCV;
   pdfPageCount: number | null;
+  isCheckingPageCount: boolean;
   pdfPageError: string | null;
+  shortenSuggestions: ShortenSuggestion[];
+  isDraftValid: boolean;
   isExample: boolean;
+  onJumpToField: (fieldId: string) => void;
 }
 
-export function CvPreview({ cv, pdfPageCount, pdfPageError, isExample }: CvPreviewProps) {
+export function CvPreview({
+  cv,
+  pdfPageCount,
+  isCheckingPageCount,
+  pdfPageError,
+  shortenSuggestions,
+  isDraftValid,
+  isExample,
+  onJumpToField,
+}: CvPreviewProps) {
   const hasAnyContent =
     Boolean(cv.contact.fullName) ||
     Boolean(cv.contact.targetRole) ||
@@ -36,22 +52,39 @@ export function CvPreview({ cv, pdfPageCount, pdfPageError, isExample }: CvPrevi
           )}
         </div>
         <div className="preview-meta-right">
-          {pdfPageError ? (
-            <span className="page-count-badge is-warning">{pdfPageError}</span>
+          {isCheckingPageCount ? (
+            <span className="page-count-badge">Checking page count…</span>
+          ) : pdfPageError ? (
+            <span className="page-count-badge is-error">{pdfPageError}</span>
           ) : pdfPageCount !== null ? (
-            <span
-              className={`page-count-badge ${pdfPageCount <= 1 ? 'is-valid' : 'is-warning'}`}
-            >
-              PDF pages: {pdfPageCount}{' '}
-              {pdfPageCount === 1
-                ? '(recommended 1 page)'
-                : '(1 page recommended for early-career CVs)'}
-            </span>
+            pdfPageCount === 1 ? (
+              <span className="page-count-badge is-valid">
+                1 page · {isDraftValid ? 'Ready to export' : 'Recommended length'}
+              </span>
+            ) : pdfPageCount === MAX_CV_PAGES ? (
+              <span className="page-count-badge is-valid">
+                2 pages · Within the limit.{isDraftValid ? ' Ready to export.' : ''}
+              </span>
+            ) : (
+              <span className="page-count-badge is-error">
+                Your CV is {pdfPageCount} pages. Shorten it to 2 pages or fewer to export.
+              </span>
+            )
           ) : (
-            <span className="page-count-badge">Recommended: 1 page for early-career CVs</span>
+            <span className="page-count-badge">
+              Recommended: 1 page (2-page maximum for export)
+            </span>
           )}
         </div>
       </div>
+
+      {!isCheckingPageCount && pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES && (
+        <ShortenPanel
+          pageCount={pdfPageCount}
+          suggestions={shortenSuggestions}
+          onJumpToField={onJumpToField}
+        />
+      )}
 
       <article className="cv-sheet" aria-label="CV live preview">
         {!hasAnyContent ? (
