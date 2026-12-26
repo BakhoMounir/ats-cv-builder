@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import sutechLogoUrl from './assets/sutech-logo.png';
 import { CareerObjectiveSection } from './components/CareerObjectiveSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -52,7 +52,6 @@ function getInitialTheme(): ThemeMode {
 export function App() {
   const initialLoad = useMemo(() => loadSavedDraft(), []);
   const [draft, setDraft] = useState<CVDraft>(initialLoad.draft);
-  const [selectedExample, setSelectedExample] = useState<ExamplePresetId>('mohamed-ai');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [hasAttemptedExport, setHasAttemptedExport] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>(initialLoad.message ?? '');
@@ -62,9 +61,31 @@ export function App() {
   const [mobileView, setMobileView] = useState<MobileView>('edit');
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<null | 'export' | 'example'>(null);
   const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfPageError, setPdfPageError] = useState<string | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (toolbarRef.current && !toolbarRef.current.contains(event.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenu]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -191,7 +212,6 @@ export function App() {
 
   const performLoadExample = (presetId: ExamplePresetId) => {
     const preset = EXAMPLE_PRESETS.find((p) => p.id === presetId) ?? EXAMPLE_PRESETS[0];
-    setSelectedExample(preset.id);
     setDraft(createExampleDraft(preset.id));
     setHasAttemptedExport(false);
     setStatusTone('info');
@@ -200,12 +220,13 @@ export function App() {
     );
   };
 
-  const handleRequestLoadExample = () => {
+  const handleRequestLoadExample = (presetId: ExamplePresetId) => {
+    setOpenMenu(null);
     if (isDraftPopulated(draft)) {
-      setPendingConfirm({ kind: 'loadExample', presetId: selectedExample });
+      setPendingConfirm({ kind: 'loadExample', presetId });
       return;
     }
-    performLoadExample(selectedExample);
+    performLoadExample(presetId);
   };
 
   const performClearDraft = () => {
@@ -260,59 +281,96 @@ export function App() {
           </div>
         </div>
 
-        <div className="top-bar-actions" role="toolbar" aria-label="CV actions">
+        <div className="top-bar-actions" role="toolbar" aria-label="CV actions" ref={toolbarRef}>
           <button
             type="button"
-            className="btn btn-primary"
-            disabled={isExporting !== null}
-            onClick={() => void runValidatedExport('pdf')}
+            className="btn btn-teal"
+            onClick={() => {
+              setOpenMenu(null);
+              setImportModalOpen(true);
+            }}
           >
-            {isExporting === 'pdf' ? 'Exporting PDF…' : 'Export PDF'}
+            Import existing CV
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={isExporting !== null}
-            onClick={() => void runValidatedExport('docx')}
-          >
-            {isExporting === 'docx' ? 'Exporting Word…' : 'Export Word (.docx)'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={isExporting !== null}
-            onClick={() => void runValidatedExport('txt')}
-          >
-            {isExporting === 'txt' ? 'Exporting Text…' : 'Export Plain Text'}
-          </button>
-          <span className="toolbar-divider" aria-hidden="true" />
-          <div className="example-picker-group">
-            <label htmlFor="example-preset-select" className="sr-only">
-              Choose example student CV
-            </label>
-            <select
-              id="example-preset-select"
-              className="example-select"
-              value={selectedExample}
-              onChange={(e) => setSelectedExample(e.target.value as ExamplePresetId)}
+
+          <div className="dropdown-wrap">
+            <button
+              type="button"
+              className="btn btn-primary"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'export'}
+              disabled={isExporting !== null}
+              onClick={() => setOpenMenu((prev) => (prev === 'export' ? null : 'export'))}
             >
-              {EXAMPLE_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn btn-teal" onClick={handleRequestLoadExample}>
-              Load Example
+              {isExporting ? `Exporting ${isExporting.toUpperCase()}…` : 'Export CV ▾'}
             </button>
+            {openMenu === 'export' && (
+              <div className="dropdown-menu" role="menu" aria-label="Export formats">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void runValidatedExport('pdf');
+                  }}
+                >
+                  Export PDF (.pdf)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void runValidatedExport('docx');
+                  }}
+                >
+                  Export Word (.docx)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void runValidatedExport('txt');
+                  }}
+                >
+                  Export Plain Text (.txt)
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="dropdown-wrap">
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => setImportModalOpen(true)}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'example'}
+              onClick={() => setOpenMenu((prev) => (prev === 'example' ? null : 'example'))}
             >
-              Import existing CV
+              Load Example ▾
             </button>
+            {openMenu === 'example' && (
+              <div className="dropdown-menu" role="menu" aria-label="Example student CVs">
+                {EXAMPLE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item"
+                    onClick={() => handleRequestLoadExample(preset.id)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+
+          <span className="toolbar-divider" aria-hidden="true" />
           <button type="button" className="btn btn-secondary" onClick={handleSaveDraft}>
             Save Draft
           </button>

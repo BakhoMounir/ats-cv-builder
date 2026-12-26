@@ -4,6 +4,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
 import { STORAGE_KEY } from '../model/storage';
 
+async function loadMohamedExample(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /Load Example/i }));
+  await user.click(screen.getByRole('menuitem', { name: /Mohamed Ahmed/i }));
+}
+
+async function clickExportPlainText(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /Export CV/i }));
+  await user.click(screen.getByRole('menuitem', { name: /Export Plain Text/i }));
+}
+
 describe('ATS CV Builder UI workflows', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -16,14 +26,14 @@ describe('ATS CV Builder UI workflows', () => {
     const nameInput = screen.getByLabelText(/Full name/i);
     expect(nameInput).toHaveValue('');
 
-    await user.click(screen.getByRole('button', { name: /Export Plain Text/i }));
+    await clickExportPlainText(user);
     expect(document.getElementById('contact-fullName-error')).toHaveTextContent(
       /Full name is required/i,
     );
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
-  it('loads the Mohamed Ahmed example, supports switching presets and dark mode, and saves only on explicit Save Draft', async () => {
+  it('loads the Mohamed Ahmed example from the dropdown, supports dark/light toggle, and saves only on explicit Save Draft', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -36,7 +46,7 @@ describe('ATS CV Builder UI workflows', () => {
     // Interpersonal skills input is not rendered
     expect(screen.queryByLabelText(/Interpersonal skills/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    await loadMohamedExample(user);
     expect(screen.getByLabelText(/Full name/i)).toHaveValue('Mohamed Ahmed');
     expect(screen.getByText(/Example Draft Loaded/i)).toBeInTheDocument();
 
@@ -59,7 +69,7 @@ describe('ATS CV Builder UI workflows', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    await loadMohamedExample(user);
     const objArea = screen.getByLabelText(/Career Objective paragraph/i);
     await user.clear(objArea);
     await user.type(objArea, 'Custom manual objective that must remain untouched.');
@@ -75,9 +85,9 @@ describe('ATS CV Builder UI workflows', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    await loadMohamedExample(user);
     // Trigger validation state once
-    await user.click(screen.getByRole('button', { name: /Export Plain Text/i }));
+    await clickExportPlainText(user);
 
     // Example experience has 2 bullets and priority = supporting
     const prioritySelect = screen.getByLabelText(/Entry priority/i);
@@ -98,7 +108,7 @@ describe('ATS CV Builder UI workflows', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    await loadMohamedExample(user);
     const b1El = document.getElementById('experience-0-bullet-0') as HTMLTextAreaElement;
     const b2El = document.getElementById('experience-0-bullet-1') as HTMLTextAreaElement;
     const b1Before = b1El.value;

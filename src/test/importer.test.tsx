@@ -283,6 +283,7 @@ describe('Import existing CV UI workflow', () => {
 
     // Load Mohamed Ahmed first
     await user.click(screen.getByRole('button', { name: /Load Example/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Mohamed Ahmed/i }));
     expect(screen.getByLabelText(/Full name/i)).toHaveValue('Mohamed Ahmed');
 
     await user.click(screen.getByRole('button', { name: /Import existing CV/i }));
