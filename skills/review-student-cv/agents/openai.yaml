@@ -1,0 +1,14 @@
+interface:
+  display_name: Student CV Reviewer
+  short_description: Convert CV PDFs to Markdown and improve job fit
+  default_prompt: Use $review-student-cv to convert my CV PDF into Markdown, audit
+    it for my target role, and revise the wording using only verified details.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

@@ -350,7 +350,7 @@ export function App() {
             <p className="app-subtitle">
               100% browser-only CV studio for final-year students — works with{' '}
               <a
-                href="https://chatgpt.com/skills?skill_id=6b2fded9db048191b0f2bfb92d471510"
+                href="https://github.com/BakhoMounir/ats-cv-builder/tree/main/skills/review-student-cv"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="skill-credit-link"

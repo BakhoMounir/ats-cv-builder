@@ -16,6 +16,14 @@ All editing, validation, previewing, and file generation run locally in the brow
 - Drafts are saved to `localStorage` **only** when you explicitly click **Save Draft**.
 - Student input is never placed in URLs, sent over the network, logged to the console, or written to CI artifacts.
 
+## Student CV Reviewer
+
+[Student CV Reviewer](skills/review-student-cv) is an optional skill for reviewing CV PDFs in ChatGPT or Claude. It returns a Markdown transcription, a prioritized review, and a revised CV. When a rendered CV exceeds two pages, the review identifies exactly what to shorten and leaves each proposed edit for the student to approve.
+
+Download the `skills/review-student-cv` folder from this repository and ZIP the folder with its name intact. In a ChatGPT workspace with skill uploads enabled, use **Plugins → Skills → Add → Upload from your computer**. In Claude, use **Customize → Skills → Create skill → Upload a skill**.
+
+To bring the revision into the builder, open **Import existing CV → Paste CV text**, paste the contents of `cv-revised.md`, and review the extracted fields before applying them.
+
 ## Local Setup
 
 Requires **Node.js 22** (pinned in `.nvmrc`).
