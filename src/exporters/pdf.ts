@@ -532,19 +532,57 @@ export async function generatePdf(
     }
   };
 
+  const drawJustifiedLine = (
+    line: string,
+    xStart: number,
+    maxWidth: number,
+    font: PDFFont,
+    size: number,
+    color: typeof COLOR_TEXT,
+    isLastLine: boolean,
+  ) => {
+    if (isLastLine) {
+      page.drawText(line, { x: xStart, y, size, font, color });
+      return;
+    }
+    const words = line.trim().split(/\s+/).filter(Boolean);
+    if (words.length <= 1) {
+      page.drawText(line, { x: xStart, y, size, font, color });
+      return;
+    }
+    const wordsWidth = words.reduce((sum, w) => sum + font.widthOfTextAtSize(w, size), 0);
+    const spaceCount = words.length - 1;
+    const extraTotal = maxWidth - wordsWidth;
+    const baseSpace = font.widthOfTextAtSize(' ', size);
+    const justifiedSpace = extraTotal / spaceCount;
+
+    // Avoid huge rivers of whitespace on lines with very long unbreakable tokens
+    if (justifiedSpace <= baseSpace || justifiedSpace > baseSpace * 3.2) {
+      page.drawText(line, { x: xStart, y, size, font, color });
+      return;
+    }
+
+    let cursorX = xStart;
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i];
+      page.drawText(word, { x: cursorX, y, size, font, color });
+      cursorX += font.widthOfTextAtSize(word, size) + justifiedSpace;
+    }
+  };
+
   const drawParagraph = (text: string, font: PDFFont = regular, color = COLOR_TEXT) => {
     const lines = wrapText(text, font, BODY_SIZE, CONTENT_WIDTH);
     let startPage = currentPageNumber;
     let started = false;
-    for (const line of lines) {
+    lines.forEach((line, idx) => {
       ensureSpace(LINE_HEIGHT_BODY);
       if (!started) {
         startPage = currentPageNumber;
         started = true;
       }
-      page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font, color });
+      drawJustifiedLine(line, MARGIN_X, CONTENT_WIDTH, font, BODY_SIZE, color, idx === lines.length - 1);
       y -= LINE_HEIGHT_BODY;
-    }
+    });
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
@@ -559,22 +597,25 @@ export async function generatePdf(
         startPage = currentPageNumber;
         started = true;
       }
+      const isLast = index === lines.length - 1;
       if (index === 0) {
         const prefix = `${label}: `;
         const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE);
         const rest = line.slice(prefix.length);
         page.drawText(prefix, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
         if (rest) {
-          page.drawText(rest, {
-            x: MARGIN_X + prefixW,
-            y,
-            size: BODY_SIZE,
-            font: regular,
-            color: COLOR_TEXT,
-          });
+          drawJustifiedLine(
+            rest,
+            MARGIN_X + prefixW,
+            CONTENT_WIDTH - prefixW,
+            regular,
+            BODY_SIZE,
+            COLOR_TEXT,
+            isLast,
+          );
         }
       } else {
-        page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+        drawJustifiedLine(line, MARGIN_X, CONTENT_WIDTH, regular, BODY_SIZE, COLOR_TEXT, isLast);
       }
       y -= LINE_HEIGHT_BODY;
     });
@@ -582,7 +623,8 @@ export async function generatePdf(
   };
 
   const drawBullet = (text: string) => {
-    const lines = wrapText(text, regular, BODY_SIZE, CONTENT_WIDTH - BULLET_INDENT);
+    const bulletWidth = CONTENT_WIDTH - BULLET_INDENT;
+    const lines = wrapText(text, regular, BODY_SIZE, bulletWidth);
     let startPage = currentPageNumber;
     let started = false;
     lines.forEach((line, idx) => {
@@ -594,13 +636,15 @@ export async function generatePdf(
       if (idx === 0) {
         page.drawText('•', { x: MARGIN_X + 2, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
       }
-      page.drawText(line, {
-        x: MARGIN_X + BULLET_INDENT,
-        y,
-        size: BODY_SIZE,
-        font: regular,
-        color: COLOR_TEXT,
-      });
+      drawJustifiedLine(
+        line,
+        MARGIN_X + BULLET_INDENT,
+        bulletWidth,
+        regular,
+        BODY_SIZE,
+        COLOR_TEXT,
+        idx === lines.length - 1,
+      );
       y -= LINE_HEIGHT_BODY;
     });
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };

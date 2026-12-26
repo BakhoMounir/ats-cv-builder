@@ -110,6 +110,7 @@ function makeEntryHeader(titlePart: string, orgPart: string, datePart: string): 
 
 function makeBodyParagraph(text: string, color = COLOR_TEXT): Paragraph {
   return new Paragraph({
+    alignment: AlignmentType.JUSTIFIED,
     spacing: { before: 0, after: 40 },
     children: [
       new TextRun({
@@ -124,6 +125,7 @@ function makeBodyParagraph(text: string, color = COLOR_TEXT): Paragraph {
 
 function makeLabeledParagraph(label: string, value: string): Paragraph {
   return new Paragraph({
+    alignment: AlignmentType.JUSTIFIED,
     spacing: { before: 0, after: 40 },
     children: [
       new TextRun({
@@ -171,6 +173,7 @@ function makeLinkParagraph(label: string, url: string): Paragraph {
 
 function makeBulletParagraph(text: string): Paragraph {
   return new Paragraph({
+    alignment: AlignmentType.JUSTIFIED,
     bullet: { level: 0 },
     spacing: { before: 0, after: 30 },
     children: [
