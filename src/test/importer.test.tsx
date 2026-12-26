@@ -207,6 +207,120 @@ describe('CV import extractors, parser, and merge logic', () => {
     expect(result.needsReview['contact-targetRole']).toBeTruthy();
   });
 
+  it('imports a Markdown CV with #/##/### headings, inline links, unlabeled intro, Research & Publications, categorized skills, and parenthetical languages', () => {
+    const markdown = [
+      '# Tarek Mansour',
+      '',
+      'Applied AI Intern | Machine Learning and Automation',
+      '',
+      'Cairo, Egypt | +201000000000 | [tarek.mansour@example.com](mailto:tarek.mansour@example.com) | [GitHub](https://github.com/tarek-demo) | [LinkedIn](https://linkedin.com/in/tarek-demo) | [Google Scholar](https://scholar.google.com/citations?user=demo123)',
+      '',
+      'Final-year AI and Data Science student graduating in 2027. Built a bilingual policy assistant with citation checks and researched model compression trade-offs.',
+      '',
+      '## Education',
+      '',
+      '### Elsewedy University of Technology | Cairo, Egypt | Expected 2027',
+      '',
+      '- B.Tech. in Artificial Intelligence and Data Science, GPA 4.0/4.3 and ranked second in the department.',
+      '- Received a full merit-based tuition scholarship.',
+      '',
+      '### Exchange Summer School | Summer 2026',
+      '',
+      '- Studied machine learning systems and mathematical foundations of data science.',
+      '',
+      '## Projects',
+      '',
+      '### Policy Assistant | Arabic and English | 2026 | [GitHub](https://github.com/tarek-demo/policy-assistant)',
+      '',
+      '- Built a three-agent assistant that checks citations against PostgreSQL records.',
+      '- Evaluated 50 queries and achieved 74% top-5 recall.',
+      '',
+      '### CloudPlanner | Hybrid RAG | Sep 2026–present | [GitHub](https://github.com/tarek-demo/cloud-planner)',
+      '',
+      '- Combined BM25 keyword search and ChromaDB vector search.',
+      '',
+      '## Experience',
+      '',
+      '### Freelance AI Engineer | 2025–present',
+      '',
+      '- Analyze client data and automate recurring tasks with Python.',
+      '',
+      '### Data Science Trainee | Digital Egypt Pioneers Initiative | Oct 2024–May 2025',
+      '',
+      '- Completed Python, machine learning, and time-series forecasting labs.',
+      '',
+      '## Research and Publications',
+      '',
+      '### DistilBERT | Conference paper | 2026 | [GitHub](https://github.com/tarek-demo/distilbert)',
+      '',
+      '- Benchmarked CPU INT8 inference reaching 100.58 samples/s versus 61.45 for FP32.',
+      '',
+      '### REGLAT',
+      '',
+      '- Co-authored an [ArabicNLP 2026 paper](https://aclanthology.org/2026.arabicnlp-sharedtasks.105/) on dialectal translation errors.',
+      '',
+      '## Skills',
+      '',
+      '- **Programming and data analysis** — Python, SQL, pandas, PostgreSQL',
+      '- **AI and machine learning** — PyTorch, Transformers, RAG',
+      '',
+      '## Languages',
+      '',
+      '- Arabic (native), English (C1, self-assessed), French (A1)',
+      '',
+      '## Extracurricular Activities',
+      '',
+      '### IEEE Student Branch',
+      '',
+      '- Teach introductory Python and AI workshops.',
+    ].join('\n');
+
+    const result = parseExtractedDocument(extractFromPlainText(markdown, 'md'));
+
+    expect(result.proposed.contact.fullName).toBe('Tarek Mansour');
+    expect(result.proposed.contact.targetRole).toBe('Applied AI Intern | Machine Learning and Automation');
+    expect(result.proposed.contact.email).toBe('tarek.mansour@example.com');
+    expect(result.proposed.contact.githubUrl).toBe('https://github.com/tarek-demo');
+    expect(result.proposed.contact.linkedinUrl).toBe('https://linkedin.com/in/tarek-demo');
+    expect(result.proposed.contact.otherLinks).toHaveLength(1);
+    expect(result.proposed.contact.otherLinks[0].label).toBe('Google Scholar');
+    expect(result.proposed.objective.text).toContain('bilingual policy assistant');
+
+    expect(result.proposed.education).toHaveLength(2);
+    expect(result.proposed.education[0].universityName).toBe('Elsewedy University of Technology');
+    expect(result.proposed.education[0].degreeName).toBe('B.Tech. in Artificial Intelligence and Data Science');
+    expect(result.proposed.education[0].gpaEarned).toBe('4.0');
+    expect(result.proposed.education[0].gpaScale).toBe('4.3');
+    expect(result.proposed.education[1].graduationYear).toBe('2026');
+
+    // 2 Projects + 2 Research & Publications entries
+    expect(result.proposed.projects).toHaveLength(4);
+    expect(result.proposed.projects[0].url).toBe('https://github.com/tarek-demo/policy-assistant');
+    expect(result.proposed.projects[1].isInProgress).toBe(true);
+    expect(result.proposed.projects[2].projectType).toBe('Research');
+    expect(result.proposed.projects[3].title).toBe('REGLAT');
+    expect(result.proposed.projects[3].url).toBe('https://aclanthology.org/2026.arabicnlp-sharedtasks.105/');
+
+    expect(result.proposed.experience).toHaveLength(2);
+    expect(result.proposed.experience[0].isPresent).toBe(true);
+    expect(result.proposed.experience[1].organization).toBe('Digital Egypt Pioneers Initiative');
+    expect(result.proposed.experience[1].startMonth).toBe('10');
+    expect(result.proposed.experience[1].endMonth).toBe('05');
+
+    expect(result.proposed.skills.technical).toContain('Python');
+    expect(result.proposed.skills.technical).toContain('PyTorch');
+    expect(result.proposed.skills.technical).not.toContain('Programming and data analysis');
+
+    expect(result.proposed.languages).toEqual([
+      expect.objectContaining({ language: 'Arabic', proficiency: 'Native' }),
+      expect.objectContaining({ language: 'English', proficiency: 'CEFR C1' }),
+      expect.objectContaining({ language: 'French', proficiency: 'CEFR A1' }),
+    ]);
+
+    expect(result.proposed.extracurriculars).toHaveLength(1);
+    expect(result.proposed.extracurriculars[0].role).toBe('IEEE Student Branch');
+  });
+
   it('rejects oversized, unsupported, empty, malformed, and scanned PDF files with specific errors', async () => {
     const unsupported = new File(['hello'], 'resume.rtf', { type: 'application/rtf' });
     await expect(extractFromFile(unsupported)).rejects.toMatchObject({

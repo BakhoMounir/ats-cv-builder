@@ -25,12 +25,14 @@ export class ImportExtractionError extends Error {
 export interface ImportedLine {
   text: string;
   isHeading?: boolean;
+  headingLevel?: number;
   isBullet?: boolean;
   page?: number;
+  urls?: string[];
 }
 
 export interface ExtractedDocument {
-  sourceKind: 'pdf' | 'docx' | 'txt' | 'paste';
+  sourceKind: 'pdf' | 'docx' | 'txt' | 'md' | 'paste';
   lines: ImportedLine[];
   urls: string[];
   warnings: string[];

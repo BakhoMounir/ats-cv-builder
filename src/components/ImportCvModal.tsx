@@ -263,7 +263,7 @@ export function ImportCvModal({
                     setErrorMsg(null);
                   }}
                 >
-                  Upload file (.pdf, .docx, .txt)
+                  Upload file (.pdf, .docx, .md, .txt)
                 </button>
                 <button
                   type="button"
@@ -282,18 +282,18 @@ export function ImportCvModal({
               {sourceTab === 'file' ? (
                 <div className="import-upload-box">
                   <label htmlFor="import-cv-file" className="field-label">
-                    Choose a PDF, Word (.docx), or plain-text (.txt) CV
+                    Choose a PDF, Word (.docx), Markdown (.md), or plain-text (.txt) CV
                   </label>
                   <input
                     ref={fileInputRef}
                     id="import-cv-file"
                     type="file"
-                    accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                    accept=".pdf,.docx,.txt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
                     disabled={isExtracting}
                     onChange={(e) => void handleFileChange(e)}
                   />
                   <p className="field-hint">
-                    Supported formats: `.pdf` (selectable text), `.docx`, `.txt`. Maximum file size:{' '}
+                    Supported formats: `.pdf` (selectable text), `.docx`, `.md`, `.txt`. Maximum file size:{' '}
                     <strong>{MAX_IMPORT_FILE_LABEL}</strong>.
                   </p>
                   {isExtracting && (

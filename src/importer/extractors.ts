@@ -14,9 +14,43 @@ function extractHttpsUrlsFromString(text: string): string[] {
   return matches.map((u) => u.replace(/[.,;:]+$/, ''));
 }
 
+const MD_HEADING_RE = /^(#{1,6})\s+(.+)$/;
+const MD_LINK_RE = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+
+function normalizeMarkdownLine(raw: string, urlSet: Set<string>): {
+  text: string;
+  urls: string[];
+} {
+  const lineUrls: string[] = [];
+  let text = raw.replace(MD_LINK_RE, (_match, rawLabel: string, rawHref: string) => {
+    const label = rawLabel.trim();
+    const href = rawHref.trim();
+    if (/^mailto:/i.test(href)) {
+      return href.replace(/^mailto:/i, '').trim() || label;
+    }
+    if (/^https?:\/\//i.test(href)) {
+      const cleanHref = href.replace(/[.,;:]+$/, '');
+      if (cleanHref.startsWith('https://')) {
+        urlSet.add(cleanHref);
+        lineUrls.push(cleanHref);
+      }
+      // Keep "Label: https://..." for short profile/repo link labels (e.g. GitHub, LinkedIn, Google Scholar)
+      if (label.length <= 28 && label.split(/\s+/).length <= 3) {
+        return `${label}: ${cleanHref}`;
+      }
+      return label;
+    }
+    return label;
+  });
+
+  // Strip bold/italic markdown markers while keeping text intact
+  text = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1');
+  return { text, urls: lineUrls };
+}
+
 export function extractFromPlainText(
   rawText: string,
-  sourceKind: 'txt' | 'paste' = 'paste',
+  sourceKind: 'txt' | 'md' | 'paste' = 'paste',
 ): ExtractedDocument {
   const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   if (!normalized.trim()) {
@@ -37,14 +71,36 @@ export function extractFromPlainText(
       lines.push({ text: '' });
       continue;
     }
-    for (const u of extractHttpsUrlsFromString(trimmed)) {
-      urlSet.add(u);
+
+    let isHeading = false;
+    let headingLevel: number | undefined;
+    let working = trimmed;
+
+    const mdHeading = trimmed.match(MD_HEADING_RE);
+    if (mdHeading) {
+      isHeading = true;
+      headingLevel = mdHeading[1].length;
+      working = mdHeading[2].trim();
     }
-    const isBullet = BULLET_PREFIX_RE.test(trimmed);
-    const cleaned = isBullet ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed;
+
+    const isBullet = !isHeading && BULLET_PREFIX_RE.test(working);
+    if (isBullet) {
+      working = working.replace(BULLET_PREFIX_RE, '').trim();
+    }
+
+    const { text: cleaned, urls: mdUrls } = normalizeMarkdownLine(working, urlSet);
+    const allLineUrls = new Set<string>(mdUrls);
+    for (const u of extractHttpsUrlsFromString(cleaned)) {
+      urlSet.add(u);
+      allLineUrls.add(u);
+    }
+
     lines.push({
-      text: cleaned,
+      text: cleaned.trim(),
+      isHeading,
+      headingLevel,
       isBullet,
+      urls: allLineUrls.size > 0 ? [...allLineUrls] : undefined,
     });
   }
 
@@ -469,6 +525,11 @@ export async function extractFromFile(file: File): Promise<ExtractedDocument> {
     return extractFromPlainText(text, 'txt');
   }
 
+  if (lowerName.endsWith('.md') || lowerName.endsWith('.markdown') || mime === 'text/markdown') {
+    const text = await file.text();
+    return extractFromPlainText(text, 'md');
+  }
+
   if (
     lowerName.endsWith('.docx') ||
     mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -484,6 +545,6 @@ export async function extractFromFile(file: File): Promise<ExtractedDocument> {
 
   throw new ImportExtractionError(
     'UNSUPPORTED_TYPE',
-    'Unsupported file type. Upload a PDF (.pdf), Word (.docx), or plain-text (.txt) file, or use “Paste CV text”.',
+    'Unsupported file type. Upload a PDF (.pdf), Word (.docx), Markdown (.md), or plain-text (.txt) file, or use “Paste CV text”.',
   );
 }

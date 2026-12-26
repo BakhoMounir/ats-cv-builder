@@ -34,6 +34,7 @@ type SectionKey =
   | 'education'
   | 'experience'
   | 'projects'
+  | 'research'
   | 'certificates'
   | 'skills'
   | 'languages'
@@ -60,6 +61,13 @@ const SECTION_HEADING_KEYWORDS: Array<{ section: SectionKey; patterns: RegExp[] 
       /^(?:work|professional|relevant|industry|practical|research|freelance|technical|internship)\s+experience$/i,
       /^(?:experience|internships?|employment(?:\s+history)?|work\s+history|career\s+history|industrial\s+training|positions\s+held|job\s+history)$/i,
       /\b(?:work\s+experience|professional\s+experience|internships?|employment\s+history|industrial\s+training|career\s+history|experience)\b/i,
+    ],
+  },
+  {
+    section: 'research',
+    patterns: [
+      /^(?:research|publications|research\s*(?:&|and)\s*publications|papers|academic\s+publications|selected\s+publications)$/i,
+      /\b(?:publications?|research\s+and\s+publications?)\b/i,
     ],
   },
   {
@@ -109,6 +117,7 @@ const SECTION_HEADING_KEYWORDS: Array<{ section: SectionKey; patterns: RegExp[] 
 const COMPOUND_HEADING_ORDER: SectionKey[] = [
   'extracurriculars',
   'certificates',
+  'research',
   'education',
   'projects',
   'experience',
@@ -271,6 +280,18 @@ function parseSingleDate(raw: string): ParsedSingleDate | null {
       isExpected,
       isInProgress: false,
       yearOnly: false,
+    };
+  }
+
+  // Seasonal + Year (e.g. Summer 2026, Fall 2025)
+  const seasonYear = stripped.match(/^(?:spring|summer|fall|autumn|winter)\s+((?:19|20)\d{2})$/i);
+  if (seasonYear) {
+    return {
+      month: '',
+      year: seasonYear[1],
+      isExpected,
+      isInProgress: false,
+      yearOnly: true,
     };
   }
 
@@ -526,6 +547,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     education: [],
     experience: [],
     projects: [],
+    research: [],
     certificates: [],
     skills: [],
     languages: [],
@@ -534,7 +556,8 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
   let currentSection: SectionKey = 'contact';
   for (const line of doc.lines) {
-    const heading = detectSectionHeading(line);
+    const heading =
+      line.headingLevel && line.headingLevel >= 3 ? null : detectSectionHeading(line);
     if (heading) {
       currentSection = heading;
       continue;
@@ -632,7 +655,17 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     }
   }
   for (let i = 2; i < remainingContactLines.length; i += 1) {
-    unmappedLines.push(remainingContactLines[i]);
+    const extraLine = remainingContactLines[i];
+    if (
+      !draft.objective.text &&
+      buckets.objective.filter((l) => l.text.trim().length > 0).length === 0 &&
+      (extraLine.length >= 65 || /[.?!]$/.test(extraLine))
+    ) {
+      draft.objective.mode = 'manual';
+      draft.objective.text = extraLine;
+    } else {
+      unmappedLines.push(extraLine);
+    }
   }
 
   // Assign extracted HTTPS URLs to LinkedIn, GitHub, Portfolio
@@ -701,7 +734,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   if (objLines.length > 0) {
     draft.objective.mode = 'manual';
     draft.objective.text = objLines.join(' ').replace(/\s+/g, ' ').trim();
-  } else {
+  } else if (!draft.objective.text) {
     needsReview['objective-text'] = 'No Career Objective or Summary section was found.';
   }
 
@@ -713,7 +746,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   for (const line of eduLines) {
     const text = line.text.trim();
 
-    // Check GPA line
+    // Check GPA anywhere inside a line/bullet (e.g. "B.Tech. in AI, GPA 4.0/4.3...")
     const gpaMatch = text.match(
       /\b(?:c?gpa)\s*[:-]?\s*(\d+(?:\.\d+)?)\s*(?:(?:\/|\s+out\s+of\s+)\s*(\d+(?:\.\d+)?))?/i,
     );
@@ -730,6 +763,25 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       }
       if (!scaleStr) {
         needsReview[`${currentEdu.id}-gpa`] = 'GPA scale was missing—please enter the original scale.';
+      }
+      if (!currentEdu.degreeName) {
+        const beforeGpa = text.slice(0, gpaMatch.index).trim().replace(/[,;—–-]+$/, '').trim();
+        if (beforeGpa && beforeGpa.length <= 100) {
+          currentEdu.degreeName = beforeGpa;
+          delete needsReview[`${currentEdu.id}-org`];
+        }
+      }
+      lastEduField = null;
+      continue;
+    }
+
+    if (line.isBullet && currentEdu) {
+      if (!currentEdu.degreeName && EDUCATION_KEYWORD_RE.test(text) && text.length <= 100) {
+        currentEdu.degreeName = text.replace(/\.$/, '').trim();
+      } else {
+        currentEdu.academicActivities = currentEdu.academicActivities
+          ? `${currentEdu.academicActivities} ${text}`
+          : text;
       }
       lastEduField = null;
       continue;
@@ -778,15 +830,32 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
-    if (!looksLikeEducationHeader(text)) {
+    if (!line.headingLevel && !looksLikeEducationHeader(text)) {
       unmappedLines.push(text);
       continue;
     }
 
+    let degreeName = title;
+    let universityName = org;
+    if (!universityName && main.includes('|')) {
+      const pipeSegs = main.split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
+      const firstSeg = pipeSegs[0] ?? '';
+      if (/\b(?:university|institute|college|school|academy|polytechnic)\b/i.test(firstSeg)) {
+        universityName = firstSeg;
+        degreeName = '';
+      } else {
+        degreeName = firstSeg;
+        universityName = pipeSegs[1] ?? '';
+      }
+    } else if (!universityName && /\b(?:university|institute|college|school|academy|polytechnic)\b/i.test(title)) {
+      universityName = title;
+      degreeName = '';
+    }
+
     const entry: EducationEntry = {
       id: createEntryId('imp-edu'),
-      degreeName: title,
-      universityName: org,
+      degreeName,
+      universityName,
       graduationMonth: parsedDate?.month ?? '',
       graduationYear: parsedDate?.year ?? '',
       isExpectedGraduation: parsedDate?.isExpected ?? false,
@@ -864,15 +933,23 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
-    if (!looksLikeExperienceHeader(text)) {
+    if (!line.headingLevel && !looksLikeExperienceHeader(text)) {
       unmappedLines.push(text);
       continue;
     }
 
-    const { organization, location } = splitOrgAndLocation(org);
+    let role = title;
+    let orgCombined = org;
+    if (!orgCombined && main.includes('|')) {
+      const pipeSegs = main.split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
+      role = pipeSegs[0] ?? title;
+      orgCombined = pipeSegs.slice(1).join(', ');
+    }
+
+    const { organization, location } = splitOrgAndLocation(orgCombined);
     const entry: ExperienceEntry = {
       id: createEntryId('imp-exp'),
-      role: title,
+      role,
       organization,
       location,
       startMonth: parsedRange?.startMonth ?? '',
@@ -905,122 +982,162 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     }
   }
 
-  // --- 5. Projects ---
-  const projLines = buckets.projects.filter((l) => l.text.trim().length > 0);
-  let currentProj: ProjectEntry | null = null;
-  let lastProjField: 'tech' | 'link' | null = null;
+  // --- 5. Projects (plus Research and Publications mapped as Research projects) ---
+  const parseProjectLines = (sectionLines: ImportedLine[], defaultType: ProjectType) => {
+    const cleanLines = sectionLines.filter((l) => l.text.trim().length > 0);
+    let currentProj: ProjectEntry | null = null;
+    let lastProjField: 'tech' | 'link' | null = null;
 
-  for (const line of projLines) {
-    const text = line.text.trim();
-    if (line.isBullet) {
-      if (currentProj) {
-        currentProj.bullets.push(text);
-        lastProjField = null;
-      } else {
+    for (const line of cleanLines) {
+      const text = line.text.trim();
+      if (line.isBullet) {
+        if (currentProj) {
+          currentProj.bullets.push(text);
+          if (!currentProj.url && line.urls && line.urls.length > 0) {
+            currentProj.url = line.urls[0];
+          }
+          lastProjField = null;
+        } else {
+          unmappedLines.push(text);
+        }
+        continue;
+      }
+
+      const techMatch = text.match(/^(?:technologies|tech\s+stack|tools)\s*:\s*(.+)$/i);
+      if (techMatch && currentProj) {
+        currentProj.technologies = techMatch[1].trim();
+        lastProjField = 'tech';
+        continue;
+      }
+
+      const linkMatch = text.match(/^(?:link|repo(?:sitory)?|demo|url|github)\s*:\s*(.*)$/i);
+      if (linkMatch && currentProj) {
+        const candidate = linkMatch[1].trim();
+        if (candidate) {
+          currentProj.url = candidate;
+        }
+        lastProjField = 'link';
+        continue;
+      }
+
+      if (currentProj && lastProjField === 'link' && /^https:\/\//i.test(text)) {
+        currentProj.url = currentProj.url ? `${currentProj.url}${text}` : text;
+        continue;
+      }
+
+      if (
+        currentProj &&
+        currentProj.bullets.length > 0 &&
+        isLikelyContinuation(currentProj.bullets[currentProj.bullets.length - 1], line)
+      ) {
+        currentProj.bullets[currentProj.bullets.length - 1] =
+          `${currentProj.bullets[currentProj.bullets.length - 1]} ${text}`;
+        continue;
+      }
+
+      if (
+        currentProj &&
+        lastProjField === 'tech' &&
+        isLikelyContinuation(currentProj.technologies, line)
+      ) {
+        currentProj.technologies = `${currentProj.technologies} ${text}`.trim();
+        continue;
+      }
+
+      if (!line.headingLevel && looksLikeSentenceOrBullet(text)) {
+        if (currentProj) {
+          currentProj.bullets.push(text);
+          if (!currentProj.url && line.urls && line.urls.length > 0) {
+            currentProj.url = line.urls[0];
+          }
+          lastProjField = null;
+        } else {
+          unmappedLines.push(text);
+        }
+        continue;
+      }
+
+      if (!line.headingLevel && !looksLikeProjectHeader(text)) {
         unmappedLines.push(text);
+        continue;
       }
-      continue;
-    }
 
-    const techMatch = text.match(/^(?:technologies|tech\s+stack|tools)\s*:\s*(.+)$/i);
-    if (techMatch && currentProj) {
-      currentProj.technologies = techMatch[1].trim();
-      lastProjField = 'tech';
-      continue;
-    }
-
-    const linkMatch = text.match(/^(?:link|repo(?:sitory)?|demo|url|github)\s*:\s*(.*)$/i);
-    if (linkMatch && currentProj) {
-      const candidate = linkMatch[1].trim();
-      if (candidate) {
-        currentProj.url = candidate;
-      }
-      lastProjField = 'link';
-      continue;
-    }
-
-    if (currentProj && lastProjField === 'link' && /^https:\/\//i.test(text)) {
-      currentProj.url = currentProj.url ? `${currentProj.url}${text}` : text;
-      continue;
-    }
-
-    if (
-      currentProj &&
-      currentProj.bullets.length > 0 &&
-      isLikelyContinuation(currentProj.bullets[currentProj.bullets.length - 1], line)
-    ) {
-      currentProj.bullets[currentProj.bullets.length - 1] =
-        `${currentProj.bullets[currentProj.bullets.length - 1]} ${text}`;
-      continue;
-    }
-
-    if (
-      currentProj &&
-      lastProjField === 'tech' &&
-      isLikelyContinuation(currentProj.technologies, line)
-    ) {
-      currentProj.technologies = `${currentProj.technologies} ${text}`.trim();
-      continue;
-    }
-
-    // Prose/action sentence without a bullet glyph under an existing project -> attach as bullet
-    if (looksLikeSentenceOrBullet(text)) {
-      if (currentProj) {
-        currentProj.bullets.push(text);
-        lastProjField = null;
+      let urlInHeader = '';
+      let withoutUrl = text;
+      const labeledUrlInHeader = text.match(
+        /\s*\|\s*(?:github|repo(?:sitory)?|demo|link|url|paper)\s*:\s*(https:\/\/[^\s|]+)/i,
+      );
+      if (labeledUrlInHeader) {
+        urlInHeader = labeledUrlInHeader[1].replace(/[.,;:]+$/, '');
+        withoutUrl = text.replace(labeledUrlInHeader[0], '').trim();
       } else {
-        unmappedLines.push(text);
+        const bareUrl = text.match(URL_RE)?.[0] ?? '';
+        if (bareUrl) {
+          urlInHeader = bareUrl.replace(/[.,;:]+$/, '');
+          withoutUrl = text.replace(bareUrl, '').replace(/[|—–-]+$/, '').trim();
+        }
       }
-      continue;
-    }
 
-    if (!looksLikeProjectHeader(text)) {
-      unmappedLines.push(text);
-      continue;
-    }
+      const { main, dateRaw } = splitTrailingDateSegment(withoutUrl);
+      const parsedRange = parseDateRange(dateRaw);
+      const parsedDate = parseSingleDate(dateRaw);
 
-    const { main, dateRaw } = splitTrailingDateSegment(text);
-    const parsedDate = parseSingleDate(dateRaw);
-
-    let title = main;
-    let projectType: ProjectType = '';
-    const typeParen = main.match(/^(.+?)\s*\(([^()]+)\)$/);
-    if (typeParen) {
-      const matched = matchProjectType(typeParen[2]);
-      if (matched) {
-        title = typeParen[1].trim();
-        projectType = matched;
+      let title = main;
+      let projectType: ProjectType = defaultType;
+      const typeParen = main.match(/^(.+?)\s*\(([^()]+)\)$/);
+      if (typeParen) {
+        const matched = matchProjectType(typeParen[2]);
+        if (matched) {
+          title = typeParen[1].trim();
+          projectType = matched;
+        }
       }
+      if (title.includes('|')) {
+        title = title
+          .split(/\s*\|\s*/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .join(' — ');
+      }
+
+      const isInProgress = Boolean(parsedDate?.isInProgress || parsedRange?.isPresent);
+      const completionMonth = isInProgress
+        ? ''
+        : parsedDate?.month || parsedRange?.endMonth || parsedRange?.startMonth || '';
+      const completionYear = isInProgress
+        ? ''
+        : parsedDate?.year || parsedRange?.endYear || parsedRange?.startYear || '';
+      const yearOnly = Boolean(
+        !isInProgress && (parsedDate?.yearOnly || (parsedRange?.yearOnly && !completionMonth)),
+      );
+
+      const entry: ProjectEntry = {
+        id: createEntryId('imp-proj'),
+        title,
+        projectType,
+        completionMonth,
+        completionYear,
+        isInProgress,
+        technologies: '',
+        url: urlInHeader,
+        bullets: [],
+      };
+
+      if (yearOnly) {
+        needsReview[`${entry.id}-date`] =
+          'Project date had only a year—please select a completion month or mark In progress.';
+      } else if (!completionYear && !isInProgress) {
+        needsReview[`${entry.id}-date`] = 'Project completion date was not detected—please confirm.';
+      }
+
+      draft.projects.push(entry);
+      currentProj = entry;
+      lastProjField = null;
     }
+  };
 
-    const urlInHeader = title.match(URL_RE)?.[0] ?? '';
-    if (urlInHeader) {
-      title = title.replace(urlInHeader, '').replace(/[|—–-]+$/, '').trim();
-    }
-
-    const entry: ProjectEntry = {
-      id: createEntryId('imp-proj'),
-      title,
-      projectType,
-      completionMonth: parsedDate?.month ?? '',
-      completionYear: parsedDate?.year ?? '',
-      isInProgress: parsedDate?.isInProgress ?? false,
-      technologies: '',
-      url: urlInHeader,
-      bullets: [],
-    };
-
-    if (parsedDate?.yearOnly) {
-      needsReview[`${entry.id}-date`] =
-        'Project date had only a year—please select a completion month or mark In progress.';
-    } else if (!parsedDate?.year && !parsedDate?.isInProgress) {
-      needsReview[`${entry.id}-date`] = 'Project completion date was not detected—please confirm.';
-    }
-
-    draft.projects.push(entry);
-    currentProj = entry;
-    lastProjField = null;
-  }
+  parseProjectLines(buckets.projects, '');
+  parseProjectLines(buckets.research, 'Research');
 
   for (const proj of draft.projects) {
     if (proj.bullets.length === 0) {
@@ -1138,9 +1255,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   const skillLines = buckets.skills.map((l) => l.text.trim()).filter(Boolean);
   const rawSkills: string[] = [];
   for (const line of skillLines) {
-    const stripped = line
-      .replace(/^(?:technical\s+skills|skills|tools|technologies|programming\s+languages|frameworks)\s*:\s*/i, '')
-      .trim();
+    const stripped = line.replace(/^[^,;—–:]{2,45}\s*(?:—|–|:)\s+/, '').trim();
     if (!stripped) continue;
     for (const part of stripped.split(/\s*[,;|•]\s*/)) {
       const cleaned = part.trim();
@@ -1155,7 +1270,20 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   // --- 8. Languages ---
   const langLines = buckets.languages.map((l) => l.text.trim()).filter(Boolean);
   for (const line of langLines) {
-    const parts = line.split(/\s*[|,;•]\s*/).map((p) => p.trim()).filter(Boolean);
+    const parts: string[] = [];
+    let current = '';
+    let depth = 0;
+    for (const ch of line) {
+      if (ch === '(') depth += 1;
+      else if (ch === ')' && depth > 0) depth -= 1;
+      if (depth === 0 && /[|,;•]/.test(ch)) {
+        if (current.trim()) parts.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    if (current.trim()) parts.push(current.trim());
     for (const part of parts) {
       let langName = part;
       let profRaw = '';
@@ -1221,7 +1349,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
-    if (!looksLikeExperienceHeader(text)) {
+    if (!line.headingLevel && !looksLikeExperienceHeader(text)) {
       unmappedLines.push(text);
       continue;
     }
