@@ -8,7 +8,7 @@
 
 # ATS CV Builder
 
-**A 100% browser-only, ATS-friendly CV studio for university students.**  
+**Made by IEEE SUTECH** · A 100% browser-only, ATS-friendly CV studio for university students.  
 Build, import, refine, and export synchronized **PDF**, **Word (`.docx`)**, and **Plain Text (`.txt`)** CVs—with real A4 pagination, Overleaf-style click-to-edit preview, and built-in writing guidance.
 
 [![Live Site](https://img.shields.io/badge/Live%20App-bakhomounir.github.io%2Fats--cv--builder-009ea8?style=for-the-badge&logo=githubpages&logoColor=white)](https://bakhomounir.github.io/ats-cv-builder/)

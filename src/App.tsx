@@ -430,6 +430,7 @@ export function App() {
           <div className="brand-copy">
             <div className="title-counter-row">
               <h1 className="app-title">ATS CV Builder</h1>
+              <span className="made-by-badge">Made by IEEE SUTECH</span>
               {SHOW_STUDENTS_HELPED_BADGE && (
                 <span className="students-helped-badge" aria-live="polite">
                   This CV builder helped {studentsHelped}{' '}
