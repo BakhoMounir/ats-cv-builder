@@ -1,11 +1,47 @@
 import { MONTHS } from './constants';
-import type {
-  CVDraft,
-  EducationEntry,
-  NormalizedCV,
-  NormalizedLink,
+import {
+  DEFAULT_SECTION_ORDER,
+  type CVDraft,
+  type EducationEntry,
+  type NormalizedCV,
+  type NormalizedCustomSection,
+  type NormalizedLink,
 } from './types';
 import { isValidMonth, isValidYear, parseFiniteDecimal } from './validation';
+
+export function resolveSectionOrder(
+  rawOrder: ReadonlyArray<string> | undefined,
+  customSectionIds: ReadonlyArray<string>,
+): string[] {
+  const validIds = new Set<string>([...DEFAULT_SECTION_ORDER, ...customSectionIds]);
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  if (Array.isArray(rawOrder)) {
+    for (const id of rawOrder) {
+      if (validIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        result.push(id);
+      }
+    }
+  }
+
+  for (const id of DEFAULT_SECTION_ORDER) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+
+  for (const id of customSectionIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+
+  return result;
+}
 
 const MONTH_SHORT_MAP: Record<string, string> = Object.fromEntries(
   MONTHS.map((m) => [m.value, m.short]),
@@ -246,6 +282,30 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       bullets: cleanBullets(ex.bullets),
     }));
 
+  const customSections: NormalizedCustomSection[] = (draft.customSections ?? [])
+    .map((sec) => ({
+      id: sec.id,
+      title: sec.title.trim(),
+      entries: sec.entries
+        .map((entry) => ({
+          id: entry.id,
+          heading: entry.heading.trim(),
+          subheading: entry.subheading.trim(),
+          date: entry.date.trim(),
+          bullets: cleanBullets(entry.bullets),
+        }))
+        .filter(
+          (entry) =>
+            entry.heading || entry.subheading || entry.date || entry.bullets.length > 0,
+        ),
+    }))
+    .filter((sec) => sec.title && sec.entries.length > 0);
+
+  const sectionOrder = resolveSectionOrder(
+    draft.sectionOrder,
+    customSections.map((s) => s.id),
+  );
+
   return {
     contact: {
       fullName,
@@ -263,6 +323,8 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     skills,
     languages,
     extracurriculars,
+    customSections,
+    sectionOrder,
   };
 }
 

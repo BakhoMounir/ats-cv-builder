@@ -175,4 +175,36 @@ describe('ATS CV Builder UI workflows', () => {
     await new Promise((r) => window.requestAnimationFrame(r));
     expect(document.activeElement?.id).toBe('contact-fullName');
   });
+
+  it('adds a custom section and moves it up with arrow buttons in both editor and live preview', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await loadMohamedExample(user);
+    await user.click(screen.getByRole('button', { name: /\+ Add New Section/i }));
+
+    const titleInput = screen.getByLabelText(/Section title/i);
+    await user.type(titleInput, 'Publications');
+    const headingInput = screen.getByLabelText(/Heading \/ Title/i);
+    await user.type(headingInput, 'Dialectal Arabic MT Evaluation');
+
+    const preview = screen.getByRole('article', { name: /CV live preview/i });
+    const getHeadingOrder = () =>
+      within(preview)
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.textContent?.trim() ?? '');
+
+    // Initially placed at the end (after Technical Skills)
+    let order = getHeadingOrder();
+    expect(order.indexOf('Publications')).toBeGreaterThan(order.indexOf('Technical Skills'));
+
+    // Move section up past Languages, Extracurriculars, and Technical Skills
+    const moveUpBtn = screen.getByRole('button', { name: /Move Publications section up/i });
+    await user.click(moveUpBtn);
+    await user.click(moveUpBtn);
+    await user.click(moveUpBtn);
+
+    order = getHeadingOrder();
+    expect(order.indexOf('Publications')).toBeLessThan(order.indexOf('Technical Skills'));
+  });
 });

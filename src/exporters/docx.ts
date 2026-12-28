@@ -300,109 +300,142 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     );
   }
 
-  // 2. Career Objective
-  if (cv.objective) {
-    children.push(makeSectionHeading('Career Objective'));
-    children.push(makeBodyParagraph(cv.objective));
-  }
+  const customById = new Map(cv.customSections.map((s) => [s.id, s]));
 
-  // 3. Education
-  if (cv.education.length > 0) {
-    children.push(makeSectionHeading('Education'));
-    cv.education.forEach((edu) => {
-      children.push(makeEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel));
-      if (edu.gpaText) {
-        children.push(makeBodyParagraph(edu.gpaText));
+  for (const sectionKey of cv.sectionOrder) {
+    if (sectionKey === 'objective') {
+      if (cv.objective) {
+        children.push(makeSectionHeading('Career Objective'));
+        children.push(makeBodyParagraph(cv.objective));
       }
-      if (edu.relevantCoursework) {
-        children.push(makeLabeledParagraph('Relevant Coursework', edu.relevantCoursework));
-      }
-      if (edu.academicActivities) {
-        children.push(makeLabeledParagraph('Academic Activities', edu.academicActivities));
-      }
-    });
-  }
-
-  // 4. Experience
-  if (cv.experience.length > 0) {
-    children.push(makeSectionHeading('Experience'));
-    cv.experience.forEach((exp) => {
-      children.push(makeEntryHeader(exp.role, exp.organizationLine, exp.dateLabel));
-      exp.bullets.forEach((bullet) => {
-        children.push(makeBulletParagraph(bullet));
-      });
-    });
-  }
-
-  // 5. Projects
-  if (cv.projects.length > 0) {
-    children.push(makeSectionHeading('Projects'));
-    cv.projects.forEach((proj) => {
-      children.push(makeEntryHeader(proj.titleLine, '', proj.dateLabel));
-      if (proj.technologies) {
-        children.push(makeLabeledParagraph('Technologies', proj.technologies));
-      }
-      if (proj.url) {
-        children.push(makeLinkParagraph('Link', proj.url));
-      }
-      proj.bullets.forEach((bullet) => {
-        children.push(makeBulletParagraph(bullet));
-      });
-    });
-  }
-
-  // 6. Certificates and Awards
-  if (cv.certificates.length > 0) {
-    children.push(makeSectionHeading('Certificates and Awards'));
-    cv.certificates.forEach((cert) => {
-      children.push(makeEntryHeader(cert.titleLine, cert.organization, cert.year));
-      if (cert.detail) {
-        children.push(makeBodyParagraph(cert.detail, COLOR_MUTED));
-      }
-      if (cert.credentialUrl) {
-        children.push(makeLinkParagraph('Credential', cert.credentialUrl));
-      }
-    });
-  }
-
-  // 7. Technical Skills
-  if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
-    children.push(makeSectionHeading('Technical Skills'));
-    if (cv.skills.categories.length > 0) {
-      cv.skills.categories.forEach((cat) => {
-        const joined = cat.items.join(', ');
-        if (cat.name) {
-          children.push(makeLabeledParagraph(cat.name, joined, '  ', 55));
-        } else {
-          children.push(makeBodyParagraph(joined));
-        }
-      });
-      if (cv.skills.technical.length > 0) {
-        children.push(makeLabeledParagraph('Additional', cv.skills.technical.join(', '), '  ', 55));
-      }
-    } else {
-      children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));
+      continue;
     }
-  }
 
-  // 8. Extracurricular Activities
-  if (cv.extracurriculars.length > 0) {
-    children.push(makeSectionHeading('Extracurricular Activities'));
-    cv.extracurriculars.forEach((extra) => {
-      children.push(makeEntryHeader(extra.role, extra.organization, extra.dateLabel));
-      extra.bullets.forEach((bullet) => {
-        children.push(makeBulletParagraph(bullet));
+    if (sectionKey === 'education') {
+      if (cv.education.length > 0) {
+        children.push(makeSectionHeading('Education'));
+        cv.education.forEach((edu) => {
+          children.push(makeEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel));
+          if (edu.gpaText) {
+            children.push(makeBodyParagraph(edu.gpaText));
+          }
+          if (edu.relevantCoursework) {
+            children.push(makeLabeledParagraph('Relevant Coursework', edu.relevantCoursework));
+          }
+          if (edu.academicActivities) {
+            children.push(makeLabeledParagraph('Academic Activities', edu.academicActivities));
+          }
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'experience') {
+      if (cv.experience.length > 0) {
+        children.push(makeSectionHeading('Experience'));
+        cv.experience.forEach((exp) => {
+          children.push(makeEntryHeader(exp.role, exp.organizationLine, exp.dateLabel));
+          exp.bullets.forEach((bullet) => {
+            children.push(makeBulletParagraph(bullet));
+          });
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'projects') {
+      if (cv.projects.length > 0) {
+        children.push(makeSectionHeading('Projects'));
+        cv.projects.forEach((proj) => {
+          children.push(makeEntryHeader(proj.titleLine, '', proj.dateLabel));
+          if (proj.technologies) {
+            children.push(makeLabeledParagraph('Technologies', proj.technologies));
+          }
+          if (proj.url) {
+            children.push(makeLinkParagraph('Link', proj.url));
+          }
+          proj.bullets.forEach((bullet) => {
+            children.push(makeBulletParagraph(bullet));
+          });
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'certificates') {
+      if (cv.certificates.length > 0) {
+        children.push(makeSectionHeading('Certificates and Awards'));
+        cv.certificates.forEach((cert) => {
+          children.push(makeEntryHeader(cert.titleLine, cert.organization, cert.year));
+          if (cert.detail) {
+            children.push(makeBodyParagraph(cert.detail, COLOR_MUTED));
+          }
+          if (cert.credentialUrl) {
+            children.push(makeLinkParagraph('Credential', cert.credentialUrl));
+          }
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'skills') {
+      if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
+        children.push(makeSectionHeading('Technical Skills'));
+        if (cv.skills.categories.length > 0) {
+          cv.skills.categories.forEach((cat) => {
+            const joined = cat.items.join(', ');
+            if (cat.name) {
+              children.push(makeLabeledParagraph(cat.name, joined, '  ', 55));
+            } else {
+              children.push(makeBodyParagraph(joined));
+            }
+          });
+          if (cv.skills.technical.length > 0) {
+            children.push(makeLabeledParagraph('Additional', cv.skills.technical.join(', '), '  ', 55));
+          }
+        } else {
+          children.push(makeLabeledParagraph('Technical Skills', cv.skills.technical.join(', ')));
+        }
+      }
+      continue;
+    }
+
+    if (sectionKey === 'extracurriculars') {
+      if (cv.extracurriculars.length > 0) {
+        children.push(makeSectionHeading('Extracurricular Activities'));
+        cv.extracurriculars.forEach((extra) => {
+          children.push(makeEntryHeader(extra.role, extra.organization, extra.dateLabel));
+          extra.bullets.forEach((bullet) => {
+            children.push(makeBulletParagraph(bullet));
+          });
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'languages') {
+      if (cv.languages.length > 0) {
+        children.push(makeSectionHeading('Languages'));
+        const langText = cv.languages
+          .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+          .join(' | ');
+        children.push(makeBodyParagraph(langText));
+      }
+      continue;
+    }
+
+    const custom = customById.get(sectionKey);
+    if (custom && custom.entries.length > 0) {
+      children.push(makeSectionHeading(custom.title));
+      custom.entries.forEach((entry) => {
+        if (entry.heading || entry.subheading || entry.date) {
+          children.push(makeEntryHeader(entry.heading, entry.subheading, entry.date));
+        }
+        entry.bullets.forEach((bullet) => {
+          children.push(makeBulletParagraph(bullet));
+        });
       });
-    });
-  }
-
-  // 9. Languages
-  if (cv.languages.length > 0) {
-    children.push(makeSectionHeading('Languages'));
-    const langText = cv.languages
-      .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
-      .join(' | ');
-    children.push(makeBodyParagraph(langText));
+    }
   }
 
   return new Document({

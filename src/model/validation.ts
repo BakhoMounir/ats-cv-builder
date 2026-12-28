@@ -645,5 +645,30 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
     }
   });
 
+  // 10. Custom sections (optional; validate any added section)
+  (draft.customSections ?? []).forEach((sec) => {
+    const prefix = `custom-${sec.id}`;
+    if (!sec.title.trim()) {
+      errors.push({
+        fieldId: `${prefix}-title`,
+        section: 'custom',
+        message: 'Custom section: Section title is required (or remove this section).',
+      });
+    }
+    const hasContent = sec.entries.some(
+      (entry) =>
+        entry.heading.trim().length > 0 ||
+        entry.subheading.trim().length > 0 ||
+        entry.bullets.some((b) => b.trim().length > 0),
+    );
+    if (!hasContent) {
+      errors.push({
+        fieldId: `${prefix}-entry-0-heading`,
+        section: 'custom',
+        message: `${sec.title.trim() || 'Custom section'}: Add at least one entry heading or bullet (or remove this section).`,
+      });
+    }
+  });
+
   return errors;
 }

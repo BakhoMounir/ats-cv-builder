@@ -159,6 +159,33 @@ export interface ExtracurricularEntry {
   bullets: string[];
 }
 
+export const DEFAULT_SECTION_ORDER = [
+  'objective',
+  'education',
+  'experience',
+  'projects',
+  'certificates',
+  'skills',
+  'extracurriculars',
+  'languages',
+] as const;
+
+export type BuiltinSectionKey = (typeof DEFAULT_SECTION_ORDER)[number];
+
+export interface CustomSectionEntry {
+  id: string;
+  heading: string;
+  subheading: string;
+  date: string;
+  bullets: string[];
+}
+
+export interface CustomSection {
+  id: string;
+  title: string;
+  entries: CustomSectionEntry[];
+}
+
 export interface CVDraft {
   version: 1;
   isExample: boolean;
@@ -173,6 +200,8 @@ export interface CVDraft {
   skills: SkillsDraft;
   languages: LanguageEntry[];
   extracurriculars: ExtracurricularEntry[];
+  customSections?: CustomSection[];
+  sectionOrder?: string[];
 }
 
 export interface ValidationError {
@@ -186,7 +215,8 @@ export interface ValidationError {
     | 'certificates'
     | 'skills'
     | 'languages'
-    | 'extracurriculars';
+    | 'extracurriculars'
+    | 'custom';
   message: string;
 }
 
@@ -268,6 +298,20 @@ export interface NormalizedExtracurricular {
   bullets: string[];
 }
 
+export interface NormalizedCustomSectionEntry {
+  id: string;
+  heading: string;
+  subheading: string;
+  date: string;
+  bullets: string[];
+}
+
+export interface NormalizedCustomSection {
+  id: string;
+  title: string;
+  entries: NormalizedCustomSectionEntry[];
+}
+
 export interface NormalizedCV {
   contact: {
     fullName: string;
@@ -285,4 +329,6 @@ export interface NormalizedCV {
   skills: NormalizedSkills;
   languages: NormalizedLanguage[];
   extracurriculars: NormalizedExtracurricular[];
+  customSections: NormalizedCustomSection[];
+  sectionOrder: string[];
 }

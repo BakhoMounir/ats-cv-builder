@@ -43,7 +43,8 @@ export function CvPreview({
     cv.skills.categories.length > 0 ||
     cv.skills.technical.length > 0 ||
     cv.languages.length > 0 ||
-    cv.extracurriculars.length > 0;
+    cv.extracurriculars.length > 0 ||
+    cv.customSections.length > 0;
 
   const contactDetails = [
     cv.contact.location,
@@ -237,279 +238,345 @@ export function CvPreview({
               )}
             </header>
 
-            {cv.objective && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Career Objective</h2>
-                <p className="cv-body-text">
-                  <span {...jumpProps('objective-text', 'Career Objective')}>{cv.objective}</span>
-                </p>
-              </section>
-            )}
+            {cv.sectionOrder.map((sectionKey) => {
+              if (sectionKey === 'objective') {
+                return cv.objective ? (
+                  <section key="objective" className="cv-section">
+                    <h2 className="cv-section-heading">Career Objective</h2>
+                    <p className="cv-body-text">
+                      <span {...jumpProps('objective-text', 'Career Objective')}>{cv.objective}</span>
+                    </p>
+                  </section>
+                ) : null;
+              }
 
-            {cv.education.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Education</h2>
-                {cv.education.map((edu, idx) => (
-                  <div key={edu.id} className="cv-entry">
-                    <div
-                      {...jumpProps(`education-${idx}-degreeName`, `Education #${idx + 1}`)}
-                      className="cv-entry-header cv-jump-target"
-                    >
-                      <span className="cv-entry-left">
-                        <strong>{edu.degreeName}</strong>
-                        {edu.degreeName && edu.universityName ? ' — ' : ''}
-                        <span>{edu.universityName}</span>
-                      </span>
-                      {edu.dateLabel && <span className="cv-entry-date">{edu.dateLabel}</span>}
-                    </div>
-                    {edu.gpaText && (
-                      <p className="cv-detail-line">
-                        <span {...jumpProps(`education-${idx}-gpaEarned`, 'GPA')}>
-                          {edu.gpaText}
-                        </span>
-                      </p>
-                    )}
-                    {edu.relevantCoursework && (
-                      <p className="cv-detail-line">
-                        <span {...jumpProps(`education-${idx}-coursework`, 'Relevant Coursework')}>
-                          <strong>Relevant Coursework:</strong> {edu.relevantCoursework}
-                        </span>
-                      </p>
-                    )}
-                    {edu.academicActivities && (
-                      <p className="cv-detail-line">
-                        <span {...jumpProps(`education-${idx}-activities`, 'Academic Activities')}>
-                          <strong>Academic Activities:</strong> {edu.academicActivities}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {cv.experience.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Experience</h2>
-                {cv.experience.map((exp, idx) => (
-                  <div key={exp.id} className="cv-entry">
-                    <div
-                      {...jumpProps(`experience-${idx}-role`, `Experience #${idx + 1}`)}
-                      className="cv-entry-header cv-jump-target"
-                    >
-                      <span className="cv-entry-left">
-                        <strong>{exp.role}</strong>
-                        {exp.role && exp.organizationLine ? ' — ' : ''}
-                        <span>{exp.organizationLine}</span>
-                      </span>
-                      {exp.dateLabel && <span className="cv-entry-date">{exp.dateLabel}</span>}
-                    </div>
-                    {exp.bullets.length > 0 && (
-                      <ul className="cv-bullet-list">
-                        {exp.bullets.map((bullet, bIdx) => (
-                          <li key={bIdx}>
-                            <span
-                              {...jumpProps(
-                                `experience-${idx}-bullet-${bIdx}`,
-                                `Experience #${idx + 1} bullet ${bIdx + 1}`,
-                              )}
-                            >
-                              {bullet}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {cv.projects.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Projects</h2>
-                {cv.projects.map((proj, idx) => (
-                  <div key={proj.id} className="cv-entry">
-                    <div
-                      {...jumpProps(`project-${idx}-title`, `Project #${idx + 1}`)}
-                      className="cv-entry-header cv-jump-target"
-                    >
-                      <span className="cv-entry-left">
-                        <strong>{proj.titleLine}</strong>
-                      </span>
-                      {proj.dateLabel && <span className="cv-entry-date">{proj.dateLabel}</span>}
-                    </div>
-                    {proj.technologies && (
-                      <p className="cv-detail-line">
-                        <span {...jumpProps(`project-${idx}-technologies`, 'Technologies')}>
-                          <strong>Technologies:</strong> {proj.technologies}
-                        </span>
-                      </p>
-                    )}
-                    {proj.url && (
-                      <p className="cv-detail-line">
-                        <span {...jumpProps(`project-${idx}-url`, 'Project URL')}>
-                          Link:{' '}
-                          <a href={proj.url} tabIndex={-1}>
-                            {proj.url}
-                          </a>
-                        </span>
-                      </p>
-                    )}
-                    {proj.bullets.length > 0 && (
-                      <ul className="cv-bullet-list">
-                        {proj.bullets.map((bullet, bIdx) => (
-                          <li key={bIdx}>
-                            <span
-                              {...jumpProps(
-                                `project-${idx}-bullet-${bIdx}`,
-                                `Project #${idx + 1} bullet ${bIdx + 1}`,
-                              )}
-                            >
-                              {bullet}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {cv.certificates.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Certificates and Awards</h2>
-                {cv.certificates.map((cert, idx) => (
-                  <div key={cert.id} className="cv-entry">
-                    <div
-                      {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}
-                      className="cv-entry-header cv-jump-target"
-                    >
-                      <span className="cv-entry-left">
-                        <strong>{cert.titleLine}</strong>
-                        {cert.titleLine && cert.organization ? ' — ' : ''}
-                        <span>{cert.organization}</span>
-                      </span>
-                      {cert.year && <span className="cv-entry-date">{cert.year}</span>}
-                    </div>
-                    {cert.detail && (
-                      <p className="cv-detail-line cv-muted">
-                        <span {...jumpProps(`certificate-${idx}-detail`, 'Certificate detail')}>
-                          {cert.detail}
-                        </span>
-                      </p>
-                    )}
-                    {cert.credentialUrl && (
-                      <p className="cv-detail-line">
-                        <span {...jumpProps(`certificate-${idx}-credentialUrl`, 'Credential URL')}>
-                          Credential:{' '}
-                          <a href={cert.credentialUrl} tabIndex={-1}>
-                            {cert.credentialUrl}
-                          </a>
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {(cv.skills.categories.length > 0 || cv.skills.technical.length > 0) && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Technical Skills</h2>
-                {cv.skills.categories.length > 0 ? (
-                  <>
-                    {cv.skills.categories.map((cat, idx) => (
-                      <p key={cat.id} className="cv-skill-row">
-                        <span
-                          {...jumpProps(
-                            `skills-category-${idx}-items`,
-                            cat.name || `Skill category #${idx + 1}`,
-                          )}
+              if (sectionKey === 'education') {
+                return cv.education.length > 0 ? (
+                  <section key="education" className="cv-section">
+                    <h2 className="cv-section-heading">Education</h2>
+                    {cv.education.map((edu, idx) => (
+                      <div key={edu.id} className="cv-entry">
+                        <div
+                          {...jumpProps(`education-${idx}-degreeName`, `Education #${idx + 1}`)}
+                          className="cv-entry-header cv-jump-target"
                         >
-                          {cat.name ? (
-                            <>
-                              <strong className="cv-skill-cat-label">{cat.name}</strong>
-                              {cat.items.join(', ')}
-                            </>
-                          ) : (
-                            cat.items.join(', ')
-                          )}
-                        </span>
-                      </p>
+                          <span className="cv-entry-left">
+                            <strong>{edu.degreeName}</strong>
+                            {edu.degreeName && edu.universityName ? ' — ' : ''}
+                            <span>{edu.universityName}</span>
+                          </span>
+                          {edu.dateLabel && <span className="cv-entry-date">{edu.dateLabel}</span>}
+                        </div>
+                        {edu.gpaText && (
+                          <p className="cv-detail-line">
+                            <span {...jumpProps(`education-${idx}-gpaEarned`, 'GPA')}>
+                              {edu.gpaText}
+                            </span>
+                          </p>
+                        )}
+                        {edu.relevantCoursework && (
+                          <p className="cv-detail-line">
+                            <span {...jumpProps(`education-${idx}-coursework`, 'Relevant Coursework')}>
+                              <strong>Relevant Coursework:</strong> {edu.relevantCoursework}
+                            </span>
+                          </p>
+                        )}
+                        {edu.academicActivities && (
+                          <p className="cv-detail-line">
+                            <span {...jumpProps(`education-${idx}-activities`, 'Academic Activities')}>
+                              <strong>Academic Activities:</strong> {edu.academicActivities}
+                            </span>
+                          </p>
+                        )}
+                      </div>
                     ))}
-                    {cv.skills.technical.length > 0 && (
-                      <p className="cv-skill-row">
-                        <span {...jumpProps('skills-technical-input', 'Additional Skills')}>
-                          <strong className="cv-skill-cat-label">Additional</strong>
-                          {cv.skills.technical.join(', ')}
-                        </span>
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="cv-detail-line">
-                    <span {...jumpProps('skills-technical-input', 'Technical Skills')}>
-                      <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
-                    </span>
-                  </p>
-                )}
-              </section>
-            )}
+                  </section>
+                ) : null;
+              }
 
-            {cv.extracurriculars.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Extracurricular Activities</h2>
-                {cv.extracurriculars.map((extra, idx) => (
-                  <div key={extra.id} className="cv-entry">
-                    <div
-                      {...jumpProps(`extracurricular-${idx}-role`, `Activity #${idx + 1}`)}
-                      className="cv-entry-header cv-jump-target"
-                    >
-                      <span className="cv-entry-left">
-                        <strong>{extra.role}</strong>
-                        {extra.role && extra.organization ? ' — ' : ''}
-                        <span>{extra.organization}</span>
-                      </span>
-                      {extra.dateLabel && <span className="cv-entry-date">{extra.dateLabel}</span>}
-                    </div>
-                    {extra.bullets.length > 0 && (
-                      <ul className="cv-bullet-list">
-                        {extra.bullets.map((bullet, bIdx) => (
-                          <li key={bIdx}>
+              if (sectionKey === 'experience') {
+                return cv.experience.length > 0 ? (
+                  <section key="experience" className="cv-section">
+                    <h2 className="cv-section-heading">Experience</h2>
+                    {cv.experience.map((exp, idx) => (
+                      <div key={exp.id} className="cv-entry">
+                        <div
+                          {...jumpProps(`experience-${idx}-role`, `Experience #${idx + 1}`)}
+                          className="cv-entry-header cv-jump-target"
+                        >
+                          <span className="cv-entry-left">
+                            <strong>{exp.role}</strong>
+                            {exp.role && exp.organizationLine ? ' — ' : ''}
+                            <span>{exp.organizationLine}</span>
+                          </span>
+                          {exp.dateLabel && <span className="cv-entry-date">{exp.dateLabel}</span>}
+                        </div>
+                        {exp.bullets.length > 0 && (
+                          <ul className="cv-bullet-list">
+                            {exp.bullets.map((bullet, bIdx) => (
+                              <li key={bIdx}>
+                                <span
+                                  {...jumpProps(
+                                    `experience-${idx}-bullet-${bIdx}`,
+                                    `Experience #${idx + 1} bullet ${bIdx + 1}`,
+                                  )}
+                                >
+                                  {bullet}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                ) : null;
+              }
+
+              if (sectionKey === 'projects') {
+                return cv.projects.length > 0 ? (
+                  <section key="projects" className="cv-section">
+                    <h2 className="cv-section-heading">Projects</h2>
+                    {cv.projects.map((proj, idx) => (
+                      <div key={proj.id} className="cv-entry">
+                        <div
+                          {...jumpProps(`project-${idx}-title`, `Project #${idx + 1}`)}
+                          className="cv-entry-header cv-jump-target"
+                        >
+                          <span className="cv-entry-left">
+                            <strong>{proj.titleLine}</strong>
+                          </span>
+                          {proj.dateLabel && <span className="cv-entry-date">{proj.dateLabel}</span>}
+                        </div>
+                        {proj.technologies && (
+                          <p className="cv-detail-line">
+                            <span {...jumpProps(`project-${idx}-technologies`, 'Technologies')}>
+                              <strong>Technologies:</strong> {proj.technologies}
+                            </span>
+                          </p>
+                        )}
+                        {proj.url && (
+                          <p className="cv-detail-line">
+                            <span {...jumpProps(`project-${idx}-url`, 'Project URL')}>
+                              Link:{' '}
+                              <a href={proj.url} tabIndex={-1}>
+                                {proj.url}
+                              </a>
+                            </span>
+                          </p>
+                        )}
+                        {proj.bullets.length > 0 && (
+                          <ul className="cv-bullet-list">
+                            {proj.bullets.map((bullet, bIdx) => (
+                              <li key={bIdx}>
+                                <span
+                                  {...jumpProps(
+                                    `project-${idx}-bullet-${bIdx}`,
+                                    `Project #${idx + 1} bullet ${bIdx + 1}`,
+                                  )}
+                                >
+                                  {bullet}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                ) : null;
+              }
+
+              if (sectionKey === 'certificates') {
+                return cv.certificates.length > 0 ? (
+                  <section key="certificates" className="cv-section">
+                    <h2 className="cv-section-heading">Certificates and Awards</h2>
+                    {cv.certificates.map((cert, idx) => (
+                      <div key={cert.id} className="cv-entry">
+                        <div
+                          {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}
+                          className="cv-entry-header cv-jump-target"
+                        >
+                          <span className="cv-entry-left">
+                            <strong>{cert.titleLine}</strong>
+                            {cert.titleLine && cert.organization ? ' — ' : ''}
+                            <span>{cert.organization}</span>
+                          </span>
+                          {cert.year && <span className="cv-entry-date">{cert.year}</span>}
+                        </div>
+                        {cert.detail && (
+                          <p className="cv-detail-line cv-muted">
+                            <span {...jumpProps(`certificate-${idx}-detail`, 'Certificate detail')}>
+                              {cert.detail}
+                            </span>
+                          </p>
+                        )}
+                        {cert.credentialUrl && (
+                          <p className="cv-detail-line">
+                            <span {...jumpProps(`certificate-${idx}-credentialUrl`, 'Credential URL')}>
+                              Credential:{' '}
+                              <a href={cert.credentialUrl} tabIndex={-1}>
+                                {cert.credentialUrl}
+                              </a>
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                ) : null;
+              }
+
+              if (sectionKey === 'skills') {
+                return cv.skills.categories.length > 0 || cv.skills.technical.length > 0 ? (
+                  <section key="skills" className="cv-section">
+                    <h2 className="cv-section-heading">Technical Skills</h2>
+                    {cv.skills.categories.length > 0 ? (
+                      <>
+                        {cv.skills.categories.map((cat, idx) => (
+                          <p key={cat.id} className="cv-skill-row">
                             <span
                               {...jumpProps(
-                                `extracurricular-${idx}-bullet-${bIdx}`,
-                                `Activity #${idx + 1} bullet ${bIdx + 1}`,
+                                `skills-category-${idx}-items`,
+                                cat.name || `Skill category #${idx + 1}`,
                               )}
                             >
-                              {bullet}
+                              {cat.name ? (
+                                <>
+                                  <strong className="cv-skill-cat-label">{cat.name}</strong>
+                                  {cat.items.join(', ')}
+                                </>
+                              ) : (
+                                cat.items.join(', ')
+                              )}
                             </span>
-                          </li>
+                          </p>
                         ))}
-                      </ul>
+                        {cv.skills.technical.length > 0 && (
+                          <p className="cv-skill-row">
+                            <span {...jumpProps('skills-technical-input', 'Additional Skills')}>
+                              <strong className="cv-skill-cat-label">Additional</strong>
+                              {cv.skills.technical.join(', ')}
+                            </span>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps('skills-technical-input', 'Technical Skills')}>
+                          <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
+                        </span>
+                      </p>
                     )}
-                  </div>
-                ))}
-              </section>
-            )}
+                  </section>
+                ) : null;
+              }
 
-            {cv.languages.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Languages</h2>
-                <p className="cv-body-text">
-                  {cv.languages.map((l, idx) => (
-                    <span key={l.id}>
-                      {idx > 0 && ' | '}
-                      <span {...jumpProps(`language-${idx}-language`, `Language #${idx + 1}`)}>
-                        {l.proficiency ? `${l.language} (${l.proficiency})` : l.language}
-                      </span>
+              if (sectionKey === 'extracurriculars') {
+                return cv.extracurriculars.length > 0 ? (
+                  <section key="extracurriculars" className="cv-section">
+                    <h2 className="cv-section-heading">Extracurricular Activities</h2>
+                    {cv.extracurriculars.map((extra, idx) => (
+                      <div key={extra.id} className="cv-entry">
+                        <div
+                          {...jumpProps(`extracurricular-${idx}-role`, `Activity #${idx + 1}`)}
+                          className="cv-entry-header cv-jump-target"
+                        >
+                          <span className="cv-entry-left">
+                            <strong>{extra.role}</strong>
+                            {extra.role && extra.organization ? ' — ' : ''}
+                            <span>{extra.organization}</span>
+                          </span>
+                          {extra.dateLabel && <span className="cv-entry-date">{extra.dateLabel}</span>}
+                        </div>
+                        {extra.bullets.length > 0 && (
+                          <ul className="cv-bullet-list">
+                            {extra.bullets.map((bullet, bIdx) => (
+                              <li key={bIdx}>
+                                <span
+                                  {...jumpProps(
+                                    `extracurricular-${idx}-bullet-${bIdx}`,
+                                    `Activity #${idx + 1} bullet ${bIdx + 1}`,
+                                  )}
+                                >
+                                  {bullet}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                ) : null;
+              }
+
+              if (sectionKey === 'languages') {
+                return cv.languages.length > 0 ? (
+                  <section key="languages" className="cv-section">
+                    <h2 className="cv-section-heading">Languages</h2>
+                    <p className="cv-body-text">
+                      {cv.languages.map((l, idx) => (
+                        <span key={l.id}>
+                          {idx > 0 && ' | '}
+                          <span {...jumpProps(`language-${idx}-language`, `Language #${idx + 1}`)}>
+                            {l.proficiency ? `${l.language} (${l.proficiency})` : l.language}
+                          </span>
+                        </span>
+                      ))}
+                    </p>
+                  </section>
+                ) : null;
+              }
+
+              const custom = cv.customSections.find((s) => s.id === sectionKey);
+              if (!custom || custom.entries.length === 0) return null;
+              return (
+                <section key={custom.id} className="cv-section">
+                  <h2 className="cv-section-heading">
+                    <span {...jumpProps(`custom-${custom.id}-title`, custom.title)}>
+                      {custom.title}
                     </span>
+                  </h2>
+                  {custom.entries.map((entry, idx) => (
+                    <div key={entry.id} className="cv-entry">
+                      {(entry.heading || entry.subheading || entry.date) && (
+                        <div
+                          {...jumpProps(
+                            `custom-${custom.id}-entry-${idx}-heading`,
+                            `${custom.title} entry #${idx + 1}`,
+                          )}
+                          className="cv-entry-header cv-jump-target"
+                        >
+                          <span className="cv-entry-left">
+                            <strong>{entry.heading}</strong>
+                            {entry.heading && entry.subheading ? ' — ' : ''}
+                            <span>{entry.subheading}</span>
+                          </span>
+                          {entry.date && <span className="cv-entry-date">{entry.date}</span>}
+                        </div>
+                      )}
+                      {entry.bullets.length > 0 && (
+                        <ul className="cv-bullet-list">
+                          {entry.bullets.map((bullet, bIdx) => (
+                            <li key={bIdx}>
+                              <span
+                                {...jumpProps(
+                                  `custom-${custom.id}-entry-${idx}-bullet-${bIdx}`,
+                                  `${custom.title} bullet ${bIdx + 1}`,
+                                )}
+                              >
+                                {bullet}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   ))}
-                </p>
-              </section>
-            )}
+                </section>
+              );
+            })}
           </>
         )}
       </article>

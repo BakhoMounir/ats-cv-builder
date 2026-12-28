@@ -9,6 +9,7 @@ import {
 import {
   createEmptyCertificate,
   createEmptyCustomLink,
+  createEmptyCustomSectionEntry,
   createEmptyEducation,
   createEmptyExperience,
   createEmptyExtracurricular,
@@ -19,6 +20,8 @@ import type {
   CVDraft,
   CertificateCategory,
   CertificateEntry,
+  CustomSection,
+  CustomSectionEntry,
   EducationEntry,
   EntryPriority,
   ExperienceEntry,
@@ -2064,6 +2067,212 @@ export function ExtracurricularSection({
         onClick={() => onChange([...entries, createEmptyExtracurricular()])}
       >
         + Add Extracurricular Activity
+      </button>
+    </section>
+  );
+}
+
+interface CustomSectionEditorProps {
+  section: CustomSection;
+  positionIndex: number;
+  totalSections: number;
+  errors: ErrorMap;
+  onChange: (next: CustomSection) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onRemove: () => void;
+}
+
+export function CustomSectionEditor({
+  section,
+  positionIndex,
+  totalSections,
+  errors,
+  onChange,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+}: CustomSectionEditorProps) {
+  const prefix = `custom-${section.id}`;
+
+  const updateEntry = (index: number, patch: Partial<CustomSectionEntry>) => {
+    const next = section.entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange({ ...section, entries: next });
+  };
+
+  return (
+    <section
+      className="editor-section custom-editor-section"
+      aria-labelledby={`section-heading-${section.id}`}
+    >
+      <div className="section-header-row">
+        <h2 id={`section-heading-${section.id}`}>
+          {section.title.trim() || 'Custom Section'}
+        </h2>
+        <div className="row-action-buttons">
+          <span className="section-optional-tag">
+            Position {positionIndex + 1} of {totalSections}
+          </span>
+          <button
+            type="button"
+            className="btn btn-small btn-secondary"
+            disabled={positionIndex === 0}
+            aria-label={`Move ${section.title.trim() || 'custom'} section up`}
+            title="Move section up in CV"
+            onClick={onMoveUp}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="btn btn-small btn-secondary"
+            disabled={positionIndex === totalSections - 1}
+            aria-label={`Move ${section.title.trim() || 'custom'} section down`}
+            title="Move section down in CV"
+            onClick={onMoveDown}
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            className="btn btn-small btn-ghost-danger"
+            onClick={onRemove}
+          >
+            Remove Section
+          </button>
+        </div>
+      </div>
+
+      <p className="field-hint">
+        Use the <strong>↑</strong> and <strong>↓</strong> arrows above to place this section
+        anywhere in your CV (e.g., Publications, Research, Volunteering, Open Source, or Honors).
+      </p>
+
+      <div className="field">
+        <label htmlFor={`${prefix}-title`}>
+          Section title <span className="required-star" aria-hidden="true">*</span>
+        </label>
+        <input
+          id={`${prefix}-title`}
+          type="text"
+          value={section.title}
+          aria-required="true"
+          aria-invalid={Boolean(errors[`${prefix}-title`]) || undefined}
+          placeholder="e.g., Publications, Research, Open Source, Volunteering"
+          onChange={(e) => onChange({ ...section, title: e.target.value })}
+        />
+        {errors[`${prefix}-title`] && (
+          <p className="field-error" role="alert">
+            {errors[`${prefix}-title`]}
+          </p>
+        )}
+      </div>
+
+      {section.entries.map((entry, index) => {
+        const entryPrefix = `${prefix}-entry-${index}`;
+        return (
+          <div key={entry.id} className="entry-card">
+            <div className="entry-card-header">
+              <h3>Entry #{index + 1}</h3>
+              <div className="row-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === 0}
+                  onClick={() =>
+                    onChange({ ...section, entries: moveItem(section.entries, index, -1) })
+                  }
+                >
+                  Move Up
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === section.entries.length - 1}
+                  onClick={() =>
+                    onChange({ ...section, entries: moveItem(section.entries, index, 1) })
+                  }
+                >
+                  Move Down
+                </button>
+                {section.entries.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost-danger"
+                    onClick={() =>
+                      onChange({
+                        ...section,
+                        entries: section.entries.filter((_, i) => i !== index),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="field-grid three-col">
+              <div className="field">
+                <label htmlFor={`${entryPrefix}-heading`}>Heading / Title</label>
+                <input
+                  id={`${entryPrefix}-heading`}
+                  type="text"
+                  value={entry.heading}
+                  placeholder="e.g., Paper title, Role, or Topic"
+                  onChange={(e) => updateEntry(index, { heading: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`${entryPrefix}-subheading`}>Organization / Venue (optional)</label>
+                <input
+                  id={`${entryPrefix}-subheading`}
+                  type="text"
+                  value={entry.subheading}
+                  placeholder="e.g., ACL Workshop, GitHub, Organization"
+                  onChange={(e) => updateEntry(index, { subheading: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`${entryPrefix}-date`}>Date / Year (optional)</label>
+                <input
+                  id={`${entryPrefix}-date`}
+                  type="text"
+                  value={entry.date}
+                  placeholder="e.g., 2026 or Mar 2026"
+                  onChange={(e) => updateEntry(index, { date: e.target.value })}
+                />
+              </div>
+            </div>
+            {index === 0 && errors[`${entryPrefix}-heading`] && (
+              <p className="field-error" role="alert">
+                {errors[`${entryPrefix}-heading`]}
+              </p>
+            )}
+
+            <BulletListEditor
+              idPrefix={entryPrefix}
+              label="Details / bullets"
+              bullets={entry.bullets}
+              minBullets={0}
+              maxBullets={6}
+              onChange={(bullets) => updateEntry(index, { bullets })}
+            />
+          </div>
+        );
+      })}
+
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={() =>
+          onChange({
+            ...section,
+            entries: [...section.entries, createEmptyCustomSectionEntry()],
+          })
+        }
+      >
+        + Add Entry
       </button>
     </section>
   );

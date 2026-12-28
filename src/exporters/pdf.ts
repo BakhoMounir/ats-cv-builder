@@ -24,7 +24,8 @@ export interface PdfLayoutItem {
     | 'certificates'
     | 'skills'
     | 'languages'
-    | 'extracurriculars';
+    | 'extracurriculars'
+    | 'custom';
   entryId?: string;
   entryIndex?: number;
   entryTitle?: string;
@@ -161,6 +162,10 @@ function collectAllStrings(cv: NormalizedCV): string[] {
       ex.organization,
       ex.dateLabel,
       ...ex.bullets,
+    ]),
+    ...cv.customSections.flatMap((sec) => [
+      sec.title,
+      ...sec.entries.flatMap((e) => [e.heading, e.subheading, e.date, ...e.bullets]),
     ]),
   ];
   return strings.filter(Boolean);
@@ -706,8 +711,11 @@ export async function generatePdf(
   drawCenteredContactLinks();
   y -= 5;
 
+  const customById = new Map(cv.customSections.map((s) => [s.id, s]));
+
+  for (const sectionKey of cv.sectionOrder) {
   // 2. Career Objective
-  if (cv.objective) {
+  if (sectionKey === 'objective' && cv.objective) {
     drawSectionHeading('Career Objective');
     const metrics = drawParagraph(cv.objective);
     layoutItems.push({
@@ -724,7 +732,7 @@ export async function generatePdf(
   }
 
   // 3. Education
-  if (cv.education.length > 0) {
+  if (sectionKey === 'education' && cv.education.length > 0) {
     drawSectionHeading('Education');
     cv.education.forEach((edu, idx) => {
       if (idx > 0) y -= 5;
@@ -787,7 +795,7 @@ export async function generatePdf(
   }
 
   // 4. Experience
-  if (cv.experience.length > 0) {
+  if (sectionKey === 'experience' && cv.experience.length > 0) {
     drawSectionHeading('Experience');
     cv.experience.forEach((exp, idx) => {
       if (idx > 0) y -= 5;
@@ -830,7 +838,7 @@ export async function generatePdf(
   }
 
   // 5. Projects
-  if (cv.projects.length > 0) {
+  if (sectionKey === 'projects' && cv.projects.length > 0) {
     drawSectionHeading('Projects');
     cv.projects.forEach((proj, idx) => {
       if (idx > 0) y -= 5;
@@ -881,7 +889,7 @@ export async function generatePdf(
   }
 
   // 6. Certificates and Awards
-  if (cv.certificates.length > 0) {
+  if (sectionKey === 'certificates' && cv.certificates.length > 0) {
     drawSectionHeading('Certificates and Awards');
     cv.certificates.forEach((cert, idx) => {
       if (idx > 0) y -= 4;
@@ -914,7 +922,10 @@ export async function generatePdf(
   }
 
   // 7. Technical Skills
-  if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
+  if (
+    sectionKey === 'skills' &&
+    (cv.skills.categories.length > 0 || cv.skills.technical.length > 0)
+  ) {
     drawSectionHeading('Technical Skills');
     if (cv.skills.categories.length > 0) {
       cv.skills.categories.forEach((cat, idx) => {
@@ -969,7 +980,7 @@ export async function generatePdf(
   }
 
   // 8. Extracurricular Activities
-  if (cv.extracurriculars.length > 0) {
+  if (sectionKey === 'extracurriculars' && cv.extracurriculars.length > 0) {
     drawSectionHeading('Extracurricular Activities');
     cv.extracurriculars.forEach((extra, idx) => {
       if (idx > 0) y -= 5;
@@ -1012,7 +1023,7 @@ export async function generatePdf(
   }
 
   // 9. Languages
-  if (cv.languages.length > 0) {
+  if (sectionKey === 'languages' && cv.languages.length > 0) {
     drawSectionHeading('Languages');
     const langText = cv.languages
       .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
@@ -1028,6 +1039,55 @@ export async function generatePdf(
       lineCount: m.lineCount,
       excerpt: makeExcerpt(langText),
     });
+    y -= 2;
+  }
+
+  // Custom sections
+  const custom = customById.get(sectionKey);
+  if (custom && custom.entries.length > 0) {
+    drawSectionHeading(custom.title);
+    custom.entries.forEach((entry, idx) => {
+      if (idx > 0) y -= 5;
+      const entryStartPage = currentPageNumber;
+      let totalLines = 0;
+      if (entry.heading || entry.subheading || entry.date) {
+        drawEntryHeader(entry.heading, entry.subheading, entry.date);
+        totalLines += 1;
+      }
+      entry.bullets.forEach((bullet, bIdx) => {
+        const m = drawBullet(bullet);
+        totalLines += m.lineCount;
+        layoutItems.push({
+          id: `custom-${custom.id}-${entry.id}-bullet-${bIdx}`,
+          fieldId: `custom-${custom.id}-entry-${idx}-bullet-${bIdx}`,
+          section: 'custom',
+          entryId: entry.id,
+          entryIndex: idx,
+          entryTitle: entry.heading || custom.title,
+          bulletIndex: bIdx,
+          kind: 'bullet',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(bullet),
+        });
+      });
+      layoutItems.push({
+        id: `custom-${custom.id}-${entry.id}`,
+        fieldId: `custom-${custom.id}-entry-${idx}-heading`,
+        section: 'custom',
+        entryId: entry.id,
+        entryIndex: idx,
+        entryTitle: entry.heading || custom.title,
+        kind: 'entry',
+        startPage: entryStartPage,
+        endPage: currentPageNumber,
+        lineCount: Math.max(1, totalLines),
+        excerpt: makeExcerpt([entry.heading, entry.subheading].filter(Boolean).join(' — ') || custom.title),
+      });
+    });
+    y -= 2;
+  }
   }
 
   const bytes = await doc.save();

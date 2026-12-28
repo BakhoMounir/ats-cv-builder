@@ -23,6 +23,7 @@ const SECTION_NAMES: Record<PdfLayoutItem['section'], string> = {
   skills: 'Skills',
   languages: 'Languages',
   extracurriculars: 'Extracurricular Activities',
+  custom: 'Custom Section',
 };
 
 /**

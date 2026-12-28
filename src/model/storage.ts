@@ -1,12 +1,15 @@
-import type {
-  CVDraft,
-  CertificateEntry,
-  CustomLink,
-  EducationEntry,
-  ExperienceEntry,
-  ExtracurricularEntry,
-  LanguageEntry,
-  ProjectEntry,
+import {
+  DEFAULT_SECTION_ORDER,
+  type CVDraft,
+  type CertificateEntry,
+  type CustomLink,
+  type CustomSection,
+  type CustomSectionEntry,
+  type EducationEntry,
+  type ExperienceEntry,
+  type ExtracurricularEntry,
+  type LanguageEntry,
+  type ProjectEntry,
 } from './types';
 
 export const STORAGE_KEY = 'ats-cv-builder:draft:v1';
@@ -106,6 +109,24 @@ export function createEmptyExtracurricular(): ExtracurricularEntry {
   };
 }
 
+export function createEmptyCustomSectionEntry(): CustomSectionEntry {
+  return {
+    id: createEntryId('custom-entry'),
+    heading: '',
+    subheading: '',
+    date: '',
+    bullets: [''],
+  };
+}
+
+export function createEmptyCustomSection(): CustomSection {
+  return {
+    id: createEntryId('custom-sec'),
+    title: '',
+    entries: [createEmptyCustomSectionEntry()],
+  };
+}
+
 export function createEmptyDraft(): CVDraft {
   return {
     version: 1,
@@ -152,6 +173,8 @@ export function createEmptyDraft(): CVDraft {
     },
     languages: [],
     extracurriculars: [],
+    customSections: [],
+    sectionOrder: [...DEFAULT_SECTION_ORDER],
   };
 }
 
@@ -186,6 +209,21 @@ export function isDraftPopulated(draft: CVDraft): boolean {
   }
   if (draft.languages.length > 0) return true;
   if (draft.extracurriculars.length > 0) return true;
+  if (
+    (draft.customSections ?? []).some(
+      (s) =>
+        s.title.trim().length > 0 ||
+        s.entries.some(
+          (e) =>
+            e.heading.trim().length > 0 ||
+            e.subheading.trim().length > 0 ||
+            e.date.trim().length > 0 ||
+            e.bullets.some((b) => b.trim().length > 0),
+        ),
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 

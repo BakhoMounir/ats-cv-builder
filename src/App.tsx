@@ -9,6 +9,7 @@ import { ImportCvModal } from './components/ImportCvModal';
 import {
   CertificatesSection,
   ContactSection,
+  CustomSectionEditor,
   EducationSection,
   ExperienceSection,
   ExtracurricularSection,
@@ -24,10 +25,11 @@ import {
   createExampleDraft,
   type ExamplePresetId,
 } from './model/example';
-import { normalizeCV } from './model/normalize';
+import { normalizeCV, resolveSectionOrder } from './model/normalize';
 import { buildShortenSuggestions, type ShortenSuggestion } from './model/shortenAdvice';
 import {
   clearDraftFromStorage,
+  createEmptyCustomSection,
   createEmptyDraft,
   isDraftPopulated,
   loadSavedDraft,
@@ -122,6 +124,66 @@ export function App() {
   }, [theme]);
 
   const normalizedCv = useMemo(() => normalizeCV(draft), [draft]);
+
+  const editorSectionOrder = useMemo(
+    () =>
+      resolveSectionOrder(
+        draft.sectionOrder,
+        (draft.customSections ?? []).map((s) => s.id),
+      ),
+    [draft.sectionOrder, draft.customSections],
+  );
+
+  const handleAddCustomSection = () => {
+    const newSection = createEmptyCustomSection();
+    updateDraft((prev) => {
+      const nextCustom = [...(prev.customSections ?? []), newSection];
+      const nextOrder = [
+        ...resolveSectionOrder(
+          prev.sectionOrder,
+          (prev.customSections ?? []).map((s) => s.id),
+        ),
+        newSection.id,
+      ];
+      return {
+        ...prev,
+        customSections: nextCustom,
+        sectionOrder: nextOrder,
+      };
+    });
+    window.requestAnimationFrame(() => {
+      focusField(`custom-${newSection.id}-title`);
+    });
+  };
+
+  const handleMoveSection = (sectionId: string, delta: -1 | 1) => {
+    updateDraft((prev) => {
+      const order = resolveSectionOrder(
+        prev.sectionOrder,
+        (prev.customSections ?? []).map((s) => s.id),
+      );
+      const idx = order.indexOf(sectionId);
+      const targetIdx = idx + delta;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= order.length) return prev;
+      const nextOrder = [...order];
+      [nextOrder[idx], nextOrder[targetIdx]] = [nextOrder[targetIdx], nextOrder[idx]];
+      return {
+        ...prev,
+        sectionOrder: nextOrder,
+      };
+    });
+  };
+
+  const handleRemoveCustomSection = (sectionId: string) => {
+    updateDraft((prev) => ({
+      ...prev,
+      customSections: (prev.customSections ?? []).filter((s) => s.id !== sectionId),
+      sectionOrder: resolveSectionOrder(
+        prev.sectionOrder,
+        (prev.customSections ?? []).map((s) => s.id),
+      ).filter((id) => id !== sectionId),
+    }));
+  };
 
   const allValidationErrors: ValidationError[] = useMemo(() => validateDraft(draft), [draft]);
   const isDraftValid = allValidationErrors.length === 0;
@@ -650,63 +712,140 @@ export function App() {
             onChange={(contact) => updateDraft((prev) => ({ ...prev, contact }))}
           />
 
-          <CareerObjectiveSection
-            draft={draft}
-            errorMessage={errorMap['objective-text']}
-            onChange={(objective) => updateDraft((prev) => ({ ...prev, objective }))}
-          />
-
-          <EducationSection
-            entries={draft.education}
-            errors={errorMap}
-            onChange={(education) => updateDraft((prev) => ({ ...prev, education }))}
-          />
-
-          <ExperienceSection
-            noExperienceYet={draft.noExperienceYet}
-            entries={draft.experience}
-            errors={errorMap}
-            onToggleNone={(noExperienceYet) =>
-              updateDraft((prev) => ({ ...prev, noExperienceYet }))
+          {editorSectionOrder.map((sectionKey, posIdx) => {
+            if (sectionKey === 'objective') {
+              return (
+                <CareerObjectiveSection
+                  key="objective"
+                  draft={draft}
+                  errorMessage={errorMap['objective-text']}
+                  onChange={(objective) => updateDraft((prev) => ({ ...prev, objective }))}
+                />
+              );
             }
-            onChange={(experience) => updateDraft((prev) => ({ ...prev, experience }))}
-          />
-
-          <ProjectsSection
-            entries={draft.projects}
-            errors={errorMap}
-            onChange={(projects) => updateDraft((prev) => ({ ...prev, projects }))}
-          />
-
-          <CertificatesSection
-            noCertificatesYet={draft.noCertificatesYet}
-            entries={draft.certificates}
-            errors={errorMap}
-            onToggleNone={(noCertificatesYet) =>
-              updateDraft((prev) => ({ ...prev, noCertificatesYet }))
+            if (sectionKey === 'education') {
+              return (
+                <EducationSection
+                  key="education"
+                  entries={draft.education}
+                  errors={errorMap}
+                  onChange={(education) => updateDraft((prev) => ({ ...prev, education }))}
+                />
+              );
             }
-            onChange={(certificates) => updateDraft((prev) => ({ ...prev, certificates }))}
-          />
-
-          <SkillsSection
-            skills={draft.skills}
-            errors={errorMap}
-            onChange={(skills) => updateDraft((prev) => ({ ...prev, skills }))}
-          />
-
-          <ExtracurricularSection
-            entries={draft.extracurriculars}
-            errors={errorMap}
-            onChange={(extracurriculars) =>
-              updateDraft((prev) => ({ ...prev, extracurriculars }))
+            if (sectionKey === 'experience') {
+              return (
+                <ExperienceSection
+                  key="experience"
+                  noExperienceYet={draft.noExperienceYet}
+                  entries={draft.experience}
+                  errors={errorMap}
+                  onToggleNone={(noExperienceYet) =>
+                    updateDraft((prev) => ({ ...prev, noExperienceYet }))
+                  }
+                  onChange={(experience) => updateDraft((prev) => ({ ...prev, experience }))}
+                />
+              );
             }
-          />
+            if (sectionKey === 'projects') {
+              return (
+                <ProjectsSection
+                  key="projects"
+                  entries={draft.projects}
+                  errors={errorMap}
+                  onChange={(projects) => updateDraft((prev) => ({ ...prev, projects }))}
+                />
+              );
+            }
+            if (sectionKey === 'certificates') {
+              return (
+                <CertificatesSection
+                  key="certificates"
+                  noCertificatesYet={draft.noCertificatesYet}
+                  entries={draft.certificates}
+                  errors={errorMap}
+                  onToggleNone={(noCertificatesYet) =>
+                    updateDraft((prev) => ({ ...prev, noCertificatesYet }))
+                  }
+                  onChange={(certificates) => updateDraft((prev) => ({ ...prev, certificates }))}
+                />
+              );
+            }
+            if (sectionKey === 'skills') {
+              return (
+                <SkillsSection
+                  key="skills"
+                  skills={draft.skills}
+                  errors={errorMap}
+                  onChange={(skills) => updateDraft((prev) => ({ ...prev, skills }))}
+                />
+              );
+            }
+            if (sectionKey === 'extracurriculars') {
+              return (
+                <ExtracurricularSection
+                  key="extracurriculars"
+                  entries={draft.extracurriculars}
+                  errors={errorMap}
+                  onChange={(extracurriculars) =>
+                    updateDraft((prev) => ({ ...prev, extracurriculars }))
+                  }
+                />
+              );
+            }
+            if (sectionKey === 'languages') {
+              return (
+                <LanguagesSection
+                  key="languages"
+                  entries={draft.languages}
+                  errors={errorMap}
+                  onChange={(languages) => updateDraft((prev) => ({ ...prev, languages }))}
+                />
+              );
+            }
+            const custom = (draft.customSections ?? []).find((s) => s.id === sectionKey);
+            if (!custom) return null;
+            return (
+              <CustomSectionEditor
+                key={custom.id}
+                section={custom}
+                positionIndex={posIdx}
+                totalSections={editorSectionOrder.length}
+                errors={errorMap}
+                onChange={(updated) =>
+                  updateDraft((prev) => ({
+                    ...prev,
+                    customSections: (prev.customSections ?? []).map((s) =>
+                      s.id === custom.id ? updated : s,
+                    ),
+                  }))
+                }
+                onMoveUp={() => handleMoveSection(custom.id, -1)}
+                onMoveDown={() => handleMoveSection(custom.id, 1)}
+                onRemove={() => handleRemoveCustomSection(custom.id)}
+              />
+            );
+          })}
 
-          <LanguagesSection
-            entries={draft.languages}
-            errors={errorMap}
-            onChange={(languages) => updateDraft((prev) => ({ ...prev, languages }))}
-          />
+          <section className="editor-section add-custom-section-box">
+            <div className="section-header-row">
+              <h2>Add a Custom Section</h2>
+              <span className="section-optional-tag">Optional</span>
+            </div>
+            <p className="field-hint">
+              Need a section such as <strong>Publications</strong>, <strong>Research</strong>,{' '}
+              <strong>Open Source</strong>, or <strong>Volunteering</strong>? Add it below and use
+              the <strong>↑</strong> / <strong>↓</strong> arrows to move it to your preferred
+              location in the CV.
+            </p>
+            <button
+              type="button"
+              className="btn btn-teal"
+              onClick={handleAddCustomSection}
+            >
+              + Add New Section
+            </button>
+          </section>
         </div>
 
         <aside
