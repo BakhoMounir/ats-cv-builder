@@ -44,6 +44,7 @@ type ThemeMode = 'light' | 'dark';
 type PendingConfirm = null | { kind: 'clear' } | { kind: 'loadExample'; presetId: ExamplePresetId };
 
 const THEME_STORAGE_KEY = 'ats-cv-builder:theme:v1';
+const SHOW_STUDENTS_HELPED_BADGE = false;
 const EXAMPLE_STUDENT_NAMES = new Set(
   EXAMPLE_PRESETS.map((p) => p.studentName.trim().toLowerCase()),
 );
@@ -103,6 +104,7 @@ export function App() {
   }, [openMenu]);
 
   useEffect(() => {
+    if (!SHOW_STUDENTS_HELPED_BADGE) return;
     const unsubscribe = subscribeToStudentsHelped((count) => {
       setStudentsHelped(count);
     });
@@ -420,9 +422,12 @@ export function App() {
           <div className="brand-copy">
             <div className="title-counter-row">
               <h1 className="app-title">ATS CV Builder</h1>
-              <span className="students-helped-badge" aria-live="polite">
-                This CV builder helped {studentsHelped} {studentsHelped === 1 ? 'student' : 'students'}
-              </span>
+              {SHOW_STUDENTS_HELPED_BADGE && (
+                <span className="students-helped-badge" aria-live="polite">
+                  This CV builder helped {studentsHelped}{' '}
+                  {studentsHelped === 1 ? 'student' : 'students'}
+                </span>
+              )}
             </div>
             <p className="app-subtitle">
               100% browser-only CV studio — works with{' '}

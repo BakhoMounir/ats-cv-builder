@@ -21,12 +21,12 @@ describe('ATS CV Builder UI workflows', () => {
     window.localStorage.setItem(FEEDBACK_UNLOCK_KEY, 'true');
   });
 
-  it('blocks feedback until actual CV data is entered and complete, then unlocks preview and increments header counter', async () => {
+  it('blocks feedback until actual CV data is entered and complete, then unlocks preview', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(<App />);
 
-    expect(screen.getByText(/This CV builder helped 0 students/i)).toBeInTheDocument();
+    expect(screen.queryByText(/This CV builder helped/i)).not.toBeInTheDocument();
 
     // Empty form cannot submit feedback yet
     await user.click(screen.getByRole('button', { name: /^Give Feedback$/i }));
@@ -57,9 +57,8 @@ describe('ATS CV Builder UI workflows', () => {
     const dialog = screen.getByRole('dialog', { name: /Quick feedback to view & export your CV/i });
     await user.click(within(dialog).getByRole('button', { name: /Submit Feedback & Unlock CV/i }));
 
-    // Now unlocked and header counter updated
+    // Now unlocked
     expect(within(preview).getByRole('button', { name: 'Youssef Hassan' })).toBeInTheDocument();
-    expect(screen.getByText(/This CV builder helped 1 student/i)).toBeInTheDocument();
   });
 
   it('starts empty when no saved draft exists and blocks export with field-specific errors', async () => {
