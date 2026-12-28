@@ -1053,75 +1053,10 @@ export function ImportCvModal({
                 </div>
               </section>
 
-              {/* 8. Languages */}
-              {reviewedDraft.languages.length > 0 && (
-                <section className="import-review-section">
-                  <h3>8. Languages ({reviewedDraft.languages.length})</h3>
-                  {reviewedDraft.languages.map((lang, idx) => {
-                    const isDupe = duplicateIds.has(lang.id);
-                    return (
-                      <div key={lang.id} className="import-entry-card">
-                        <div className="import-entry-top">
-                          <label className="checkbox-field">
-                            <input
-                              type="checkbox"
-                              checked={includedIds.has(lang.id)}
-                              onChange={() => toggleIncluded(lang.id)}
-                            />
-                            <strong>Include Language #{idx + 1}</strong>
-                          </label>
-                          {existingPopulated && isDupe && (
-                            <span className="dupe-badge">Already in your draft</span>
-                          )}
-                        </div>
-                        {needsReviewBadge(`${lang.id}-proficiency`)}
-                        <div className="field-grid two-col">
-                          <div className="field">
-                            <label htmlFor={`imp-lang-name-${idx}`}>Language</label>
-                            <input
-                              id={`imp-lang-name-${idx}`}
-                              type="text"
-                              value={lang.language}
-                              onChange={(e) => {
-                                const next = [...reviewedDraft.languages];
-                                next[idx] = { ...lang, language: e.target.value };
-                                setReviewedDraft({ ...reviewedDraft, languages: next });
-                              }}
-                            />
-                          </div>
-                          <div className="field">
-                            <label htmlFor={`imp-lang-prof-${idx}`}>Proficiency</label>
-                            <select
-                              id={`imp-lang-prof-${idx}`}
-                              value={lang.proficiency}
-                              onChange={(e) => {
-                                const next = [...reviewedDraft.languages];
-                                next[idx] = {
-                                  ...lang,
-                                  proficiency: e.target.value as LanguageProficiency,
-                                };
-                                setReviewedDraft({ ...reviewedDraft, languages: next });
-                              }}
-                            >
-                              <option value="">Select proficiency</option>
-                              {LANGUAGE_PROFICIENCIES.map((level) => (
-                                <option key={level} value={level}>
-                                  {level}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </section>
-              )}
-
-              {/* 9. Extracurricular Activities */}
+              {/* 8. Extracurricular Activities */}
               {reviewedDraft.extracurriculars.length > 0 && (
                 <section className="import-review-section">
-                  <h3>9. Extracurricular Activities ({reviewedDraft.extracurriculars.length})</h3>
+                  <h3>8. Extracurricular Activities ({reviewedDraft.extracurriculars.length})</h3>
                   {reviewedDraft.extracurriculars.map((extra, idx) => {
                     const isDupe = duplicateIds.has(extra.id);
                     const limits = BULLET_LIMITS[extra.priority];
@@ -1213,6 +1148,71 @@ export function ImportCvModal({
                               setReviewedDraft({ ...reviewedDraft, extracurriculars: next });
                             }}
                           />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+
+              {/* 9. Languages */}
+              {reviewedDraft.languages.length > 0 && (
+                <section className="import-review-section">
+                  <h3>9. Languages ({reviewedDraft.languages.length})</h3>
+                  {reviewedDraft.languages.map((lang, idx) => {
+                    const isDupe = duplicateIds.has(lang.id);
+                    return (
+                      <div key={lang.id} className="import-entry-card">
+                        <div className="import-entry-top">
+                          <label className="checkbox-field">
+                            <input
+                              type="checkbox"
+                              checked={includedIds.has(lang.id)}
+                              onChange={() => toggleIncluded(lang.id)}
+                            />
+                            <strong>Include Language #{idx + 1}</strong>
+                          </label>
+                          {existingPopulated && isDupe && (
+                            <span className="dupe-badge">Already in your draft</span>
+                          )}
+                        </div>
+                        {needsReviewBadge(`${lang.id}-proficiency`)}
+                        <div className="field-grid two-col">
+                          <div className="field">
+                            <label htmlFor={`imp-lang-name-${idx}`}>Language</label>
+                            <input
+                              id={`imp-lang-name-${idx}`}
+                              type="text"
+                              value={lang.language}
+                              onChange={(e) => {
+                                const next = [...reviewedDraft.languages];
+                                next[idx] = { ...lang, language: e.target.value };
+                                setReviewedDraft({ ...reviewedDraft, languages: next });
+                              }}
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`imp-lang-prof-${idx}`}>Proficiency</label>
+                            <select
+                              id={`imp-lang-prof-${idx}`}
+                              value={lang.proficiency}
+                              onChange={(e) => {
+                                const next = [...reviewedDraft.languages];
+                                next[idx] = {
+                                  ...lang,
+                                  proficiency: e.target.value as LanguageProficiency,
+                                };
+                                setReviewedDraft({ ...reviewedDraft, languages: next });
+                              }}
+                            >
+                              <option value="">Select proficiency</option>
+                              {LANGUAGE_PROFICIENCIES.map((level) => (
+                                <option key={level} value={level}>
+                                  {level}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </div>
                     );

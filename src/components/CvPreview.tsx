@@ -458,22 +458,6 @@ export function CvPreview({
               </section>
             )}
 
-            {cv.languages.length > 0 && (
-              <section className="cv-section">
-                <h2 className="cv-section-heading">Languages</h2>
-                <p className="cv-body-text">
-                  {cv.languages.map((l, idx) => (
-                    <span key={l.id}>
-                      {idx > 0 && ' | '}
-                      <span {...jumpProps(`language-${idx}-language`, `Language #${idx + 1}`)}>
-                        {l.proficiency ? `${l.language} (${l.proficiency})` : l.language}
-                      </span>
-                    </span>
-                  ))}
-                </p>
-              </section>
-            )}
-
             {cv.extracurriculars.length > 0 && (
               <section className="cv-section">
                 <h2 className="cv-section-heading">Extracurricular Activities</h2>
@@ -508,6 +492,22 @@ export function CvPreview({
                     )}
                   </div>
                 ))}
+              </section>
+            )}
+
+            {cv.languages.length > 0 && (
+              <section className="cv-section">
+                <h2 className="cv-section-heading">Languages</h2>
+                <p className="cv-body-text">
+                  {cv.languages.map((l, idx) => (
+                    <span key={l.id}>
+                      {idx > 0 && ' | '}
+                      <span {...jumpProps(`language-${idx}-language`, `Language #${idx + 1}`)}>
+                        {l.proficiency ? `${l.language} (${l.proficiency})` : l.language}
+                      </span>
+                    </span>
+                  ))}
+                </p>
               </section>
             )}
           </>

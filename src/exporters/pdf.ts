@@ -968,27 +968,7 @@ export async function generatePdf(
     y -= 2;
   }
 
-  // 8. Languages
-  if (cv.languages.length > 0) {
-    drawSectionHeading('Languages');
-    const langText = cv.languages
-      .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
-      .join(' | ');
-    const m = drawParagraph(langText);
-    layoutItems.push({
-      id: 'languages',
-      fieldId: 'language-0-language',
-      section: 'languages',
-      kind: 'languages',
-      startPage: m.startPage,
-      endPage: m.endPage,
-      lineCount: m.lineCount,
-      excerpt: makeExcerpt(langText),
-    });
-    y -= 2;
-  }
-
-  // 9. Extracurricular Activities
+  // 8. Extracurricular Activities
   if (cv.extracurriculars.length > 0) {
     drawSectionHeading('Extracurricular Activities');
     cv.extracurriculars.forEach((extra, idx) => {
@@ -1027,6 +1007,26 @@ export async function generatePdf(
         lineCount: totalLines,
         excerpt: makeExcerpt([extra.role, extra.organization].filter(Boolean).join(' — ')),
       });
+    });
+    y -= 2;
+  }
+
+  // 9. Languages
+  if (cv.languages.length > 0) {
+    drawSectionHeading('Languages');
+    const langText = cv.languages
+      .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+      .join(' | ');
+    const m = drawParagraph(langText);
+    layoutItems.push({
+      id: 'languages',
+      fieldId: 'language-0-language',
+      section: 'languages',
+      kind: 'languages',
+      startPage: m.startPage,
+      endPage: m.endPage,
+      lineCount: m.lineCount,
+      excerpt: makeExcerpt(langText),
     });
   }
 

@@ -694,18 +694,18 @@ export function App() {
             onChange={(skills) => updateDraft((prev) => ({ ...prev, skills }))}
           />
 
-          <LanguagesSection
-            entries={draft.languages}
-            errors={errorMap}
-            onChange={(languages) => updateDraft((prev) => ({ ...prev, languages }))}
-          />
-
           <ExtracurricularSection
             entries={draft.extracurriculars}
             errors={errorMap}
             onChange={(extracurriculars) =>
               updateDraft((prev) => ({ ...prev, extracurriculars }))
             }
+          />
+
+          <LanguagesSection
+            entries={draft.languages}
+            errors={errorMap}
+            onChange={(languages) => updateDraft((prev) => ({ ...prev, languages }))}
           />
         </div>
 

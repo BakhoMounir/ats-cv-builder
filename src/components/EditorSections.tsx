@@ -1707,7 +1707,7 @@ export function LanguagesSection({ entries, errors, onChange }: LanguagesSection
   return (
     <section className="editor-section" aria-labelledby="section-heading-languages">
       <div className="section-header-row">
-        <h2 id="section-heading-languages">8. Languages</h2>
+        <h2 id="section-heading-languages">9. Languages</h2>
         <span className="section-optional-tag">Optional</span>
       </div>
       <p className="field-hint">
@@ -1832,7 +1832,7 @@ export function ExtracurricularSection({
   return (
     <section className="editor-section" aria-labelledby="section-heading-extracurriculars">
       <div className="section-header-row">
-        <h2 id="section-heading-extracurriculars">9. Extracurricular Activities</h2>
+        <h2 id="section-heading-extracurriculars">8. Extracurricular Activities</h2>
         <span className="section-optional-tag">Optional</span>
       </div>
       <p className="field-hint">

@@ -385,16 +385,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     }
   }
 
-  // 8. Languages
-  if (cv.languages.length > 0) {
-    children.push(makeSectionHeading('Languages'));
-    const langText = cv.languages
-      .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
-      .join(' | ');
-    children.push(makeBodyParagraph(langText));
-  }
-
-  // 9. Extracurricular Activities
+  // 8. Extracurricular Activities
   if (cv.extracurriculars.length > 0) {
     children.push(makeSectionHeading('Extracurricular Activities'));
     cv.extracurriculars.forEach((extra) => {
@@ -403,6 +394,15 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
         children.push(makeBulletParagraph(bullet));
       });
     });
+  }
+
+  // 9. Languages
+  if (cv.languages.length > 0) {
+    children.push(makeSectionHeading('Languages'));
+    const langText = cv.languages
+      .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+      .join(' | ');
+    children.push(makeBodyParagraph(langText));
   }
 
   return new Document({
