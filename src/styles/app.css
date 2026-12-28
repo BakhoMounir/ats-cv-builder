@@ -202,6 +202,12 @@ a:focus-visible {
   min-width: 0;
 }
 
+.brand-logos {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .brand-logo-wrap {
   display: flex;
   align-items: center;
@@ -215,6 +221,15 @@ a:focus-visible {
   height: 44px;
   width: auto;
   display: block;
+}
+
+.brand-logo-badge {
+  height: 56px;
+  width: 56px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+  object-fit: cover;
 }
 
 .brand-copy {
@@ -1349,6 +1364,11 @@ textarea[aria-invalid='true'] {
 
   .brand-logo {
     height: 36px;
+  }
+
+  .brand-logo-badge {
+    height: 48px;
+    width: 48px;
   }
 
   .field-grid.two-col,

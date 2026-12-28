@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ieeeSutechLogoUrl from './assets/ieee-sutech-logo.png';
 import sutechLogoUrl from './assets/sutech-logo.png';
 import { CareerObjectiveSection } from './components/CareerObjectiveSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -412,11 +413,18 @@ export function App() {
 
       <header className="top-bar">
         <div className="top-bar-brand">
-          <div className="brand-logo-wrap">
+          <div className="brand-logos">
+            <div className="brand-logo-wrap">
+              <img
+                src={sutechLogoUrl}
+                alt="Elsewedy University of Technology — Polytechnic of Egypt"
+                className="brand-logo"
+              />
+            </div>
             <img
-              src={sutechLogoUrl}
-              alt="Elsewedy University of Technology — Polytechnic of Egypt"
-              className="brand-logo"
+              src={ieeeSutechLogoUrl}
+              alt="IEEE Elsewedy University Student Branch"
+              className="brand-logo-badge"
             />
           </div>
           <div className="brand-copy">

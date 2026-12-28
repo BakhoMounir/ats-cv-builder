@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="src/assets/sutech-logo.png" alt="Elsewedy University of Technology — Polytechnic of Egypt" width="240" />
+<p>
+  <img src="src/assets/sutech-logo.png" alt="Elsewedy University of Technology — Polytechnic of Egypt" height="72" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="src/assets/ieee-sutech-logo.png" alt="IEEE Elsewedy University Student Branch" height="72" />
+</p>
 
 # ATS CV Builder
 
