@@ -451,10 +451,14 @@ function matchCertificateCategory(raw: string): CertificateCategory {
   }
   if (/scholarship/i.test(lower)) return 'Scholarship';
   if (/hackathon|competition|contest|place/i.test(lower)) return 'Hackathon / competition placement';
-  if (/honor|honour|dean/i.test(lower)) return 'University honor';
+  if (/dean/i.test(lower)) return "Dean's List";
+  if (/honor|honour/i.test(lower)) return 'University honor';
   if (/diploma/i.test(lower)) return 'Training diploma';
   if (/certification/i.test(lower)) return 'Professional certification';
-  if (/course|certificate/i.test(lower)) return 'Course certificate';
+  if (/course|certificate|specialization|nanodegree/i.test(lower)) return 'Course certificate';
+  if (/achiever|award|prize|distinction|fellowship/i.test(lower)) {
+    return 'Other professional distinction';
+  }
   return '';
 }
 
@@ -1019,7 +1023,11 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       orgCombined = pipeSegs.slice(1).join(', ');
     }
 
-    const { organization, location } = splitOrgAndLocation(orgCombined);
+    let { organization, location } = splitOrgAndLocation(orgCombined);
+    if (/^(?:remote|hybrid|on-?site)$/i.test(organization) && !location) {
+      location = organization;
+      organization = /freelance/i.test(role) ? 'Self-employed' : '';
+    }
     const entry: ExperienceEntry = {
       id: createEntryId('imp-exp'),
       role,
@@ -1161,7 +1169,19 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
       let title = main;
       let projectType: ProjectType = defaultType;
-      const typeParen = main.match(/^(.+?)\s*\(([^()]+)\)$/);
+      let isInProgress = Boolean(parsedDate?.isInProgress || parsedRange?.isPresent);
+
+      if (/\b(?:ongoing|in\s+progress)\b/i.test(title)) {
+        isInProgress = true;
+        title = title.replace(/[,|—–-]?\s*\b(?:ongoing|in\s+progress)\b/gi, '').trim();
+      }
+      if (!projectType && /\bgraduation\s+project\b/i.test(title)) {
+        projectType = 'Graduation project';
+        title = title.replace(/[,|—–-]?\s*\bgraduation\s+project\b/gi, '').trim();
+      }
+      title = title.replace(/[,|—–-]+$/, '').trim();
+
+      const typeParen = title.match(/^(.+?)\s*\(([^()]+)\)$/);
       if (typeParen) {
         const matched = matchProjectType(typeParen[2]);
         if (matched) {
@@ -1177,7 +1197,6 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
           .join(' — ');
       }
 
-      const isInProgress = Boolean(parsedDate?.isInProgress || parsedRange?.isPresent);
       const completionMonth = isInProgress
         ? ''
         : parsedDate?.month || parsedRange?.endMonth || parsedRange?.startMonth || '';
@@ -1391,12 +1410,12 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
   for (const line of skillLines) {
     // Handle combined CADS Skills subsections ("Languages: ..." / "Personal: ..." / "Personal skills: ...")
-    const subLangMatch = line.match(/^languages?\s*(?:—|–|:)\s+(.+)$/i);
+    const subLangMatch = line.match(/^languages?\s*(?:—|–|:)\s*(.+)$/i);
     if (subLangMatch) {
       buckets.languages.push({ text: subLangMatch[1].trim(), page: 1, isBullet: false });
       continue;
     }
-    const subPersonalMatch = line.match(/^personal(?:\s+skills?)?\s*(?:—|–|:)\s+(.+)$/i);
+    const subPersonalMatch = line.match(/^personal(?:\s+skills?)?\s*(?:—|–|:)\s*(.+)$/i);
     if (subPersonalMatch) {
       for (const item of subPersonalMatch[1].split(/\s*[,;|•]\s*/)) {
         const clean = item.trim();
@@ -1458,7 +1477,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   // --- 8. Languages ---
   const langLines = buckets.languages.map((l) => l.text.trim()).filter(Boolean);
   for (const line of langLines) {
-    const inlinePersonal = line.match(/^personal(?:\s+skills?)?\s*(?:—|–|:)\s+(.+)$/i);
+    const inlinePersonal = line.match(/^personal(?:\s+skills?)?\s*(?:—|–|:)\s*(.+)$/i);
     if (inlinePersonal) {
       for (const item of inlinePersonal[1].split(/\s*[,;|•]\s*/)) {
         const clean = item.trim();

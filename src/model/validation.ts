@@ -401,11 +401,17 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
   } else {
     draft.education.forEach((edu, index) => {
       const prefix = `education-${index}`;
-      if (!edu.degreeName.trim()) {
+      if (cvMode === 'custom' && !edu.degreeName.trim()) {
         errors.push({
           fieldId: `${prefix}-degreeName`,
           section: 'education',
           message: `Education #${index + 1}: Degree name is required.`,
+        });
+      } else if (cvMode === 'cads' && !edu.degreeName.trim() && !edu.universityName.trim()) {
+        errors.push({
+          fieldId: `${prefix}-degreeName`,
+          section: 'education',
+          message: `Education #${index + 1}: Enter a degree or programme name.`,
         });
       }
       if (!edu.universityName.trim()) {
@@ -527,7 +533,7 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
           message: `Experience #${index + 1}: Organization or self-employment label is required.`,
         });
       }
-      if (!exp.location.trim()) {
+      if (cvMode === 'custom' && !exp.location.trim()) {
         errors.push({
           fieldId: `${prefix}-location`,
           section: 'experience',
@@ -622,7 +628,7 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
         });
       }
       if (!proj.isInProgress) {
-        if (!isValidMonth(proj.completionMonth)) {
+        if (cvMode === 'custom' && !isValidMonth(proj.completionMonth)) {
           errors.push({
             fieldId: `${prefix}-completionMonth`,
             section: 'projects',
@@ -673,7 +679,7 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
   } else if (!draft.noCertificatesYet) {
     draft.certificates.forEach((cert, index) => {
       const prefix = `certificate-${index}`;
-      if (!cert.category) {
+      if (cvMode === 'custom' && !cert.category) {
         errors.push({
           fieldId: `${prefix}-category`,
           section: 'certificates',
