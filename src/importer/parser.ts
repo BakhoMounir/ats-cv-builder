@@ -328,11 +328,25 @@ function parseDateRange(raw: string): ParsedDateRange | null {
   const s = raw.trim();
   if (!s) return null;
 
-  const rangeParts = s.split(/\s*(?:–|—|\s-\s|to)\s*/i);
+  const rangeParts = s.split(/\s*(?:–|—|\s-\s|\bto\b)\s*/i);
   if (rangeParts.length === 2) {
-    const start = parseSingleDate(rangeParts[0]);
+    const startRaw = rangeParts[0].trim();
     const isPresent = /^(?:present|current|now|ongoing)$/i.test(rangeParts[1].trim());
     const end = isPresent ? null : parseSingleDate(rangeParts[1]);
+    let start = parseSingleDate(startRaw);
+    // Support same-year month ranges like "Jul – Aug 2024" or "Jun – Aug 2026"
+    if (!start && end && end.year) {
+      const startMonthOnly = MONTH_MAP[startRaw.toLowerCase()];
+      if (startMonthOnly) {
+        start = {
+          month: startMonthOnly,
+          year: end.year,
+          isExpected: false,
+          isInProgress: false,
+          yearOnly: false,
+        };
+      }
+    }
     if (start && (isPresent || end)) {
       return {
         startMonth: start.month,
@@ -374,9 +388,20 @@ function splitTrailingDateSegment(text: string): { main: string; dateRaw: string
     }
   }
 
-  // Trailing date token at end of line without pipe (e.g. "Role — Org Jan 2025 – Present")
-  const trailingRangeRe =
-    /\s+((?:expected\s+)?(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+)?(?:19|20)\d{2}\s*(?:–|—|-|to)\s*(?:present|current|now|ongoing|(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+)?(?:19|20)\d{2})|expected\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+)?(?:19|20)\d{2}|in\s+progress|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:19|20)\d{2}|(?:19|20)\d{2})$/i;
+  // Trailing date token at end of line without pipe (including same-year ranges like "Jul – Aug 2024")
+  const monthPattern =
+    '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const trailingRangeRe = new RegExp(
+    `\\s+(` +
+      `${monthPattern}\\s*(?:–|—|-|\\bto\\b)\\s*${monthPattern}\\s+(?:19|20)\\d{2}|` +
+      `(?:expected\\s+)?(?:${monthPattern}\\s+)?(?:19|20)\\d{2}\\s*(?:–|—|-|\\bto\\b)\\s*(?:present|current|now|ongoing|(?:${monthPattern}\\s+)?(?:19|20)\\d{2})|` +
+      `expected\\s+(?:${monthPattern}\\s+)?(?:19|20)\\d{2}|` +
+      `in\\s+progress|` +
+      `${monthPattern}\\s+(?:19|20)\\d{2}|` +
+      `(?:19|20)\\d{2}` +
+      `)$`,
+    'i',
+  );
 
   const match = text.match(trailingRangeRe);
   if (match && match.index !== undefined && match.index > 2) {
@@ -772,24 +797,17 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       if (!scaleStr) {
         needsReview[`${currentEdu.id}-gpa`] = 'GPA scale was missing—please enter the original scale.';
       }
-      if (!currentEdu.degreeName) {
-        const beforeGpa = text.slice(0, gpaMatch.index).trim().replace(/[,;—–-]+$/, '').trim();
-        if (beforeGpa && beforeGpa.length <= 100) {
+      const beforeGpa = text.slice(0, gpaMatch.index).trim().replace(/[,;|—–-]+$/, '').trim();
+      if (beforeGpa && beforeGpa.length <= 110) {
+        if (
+          !currentEdu.degreeName &&
+          !/\b(?:university|institute|college|school|academy|polytechnic)\b/i.test(beforeGpa)
+        ) {
           currentEdu.degreeName = beforeGpa;
+        } else if (!currentEdu.universityName) {
+          currentEdu.universityName = beforeGpa;
           delete needsReview[`${currentEdu.id}-org`];
         }
-      }
-      lastEduField = null;
-      continue;
-    }
-
-    if (line.isBullet && currentEdu) {
-      if (!currentEdu.degreeName && EDUCATION_KEYWORD_RE.test(text) && text.length <= 100) {
-        currentEdu.degreeName = text.replace(/\.$/, '').trim();
-      } else {
-        currentEdu.academicActivities = currentEdu.academicActivities
-          ? `${currentEdu.academicActivities} ${text}`
-          : text;
       }
       lastEduField = null;
       continue;
@@ -802,9 +820,32 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
-    const activitiesMatch = text.match(/^academic\s+activities\s*:\s*(.+)$/i);
+    const activitiesMatch = text.match(/^(?:(?:academic|student)\s+)?activities\s*:\s*(.+)$/i);
     if (activitiesMatch && currentEdu) {
-      currentEdu.academicActivities = activitiesMatch[1].trim();
+      currentEdu.academicActivities = currentEdu.academicActivities
+        ? `${currentEdu.academicActivities}; ${activitiesMatch[1].trim()}`
+        : activitiesMatch[1].trim();
+      lastEduField = 'activities';
+      continue;
+    }
+
+    if (line.isBullet && currentEdu) {
+      const looksLikeActionSentence =
+        /^(?:completed|attended|studied|built|developed|led|assisted|earned|ranked|selected|participated)\b/i.test(
+          text,
+        );
+      if (
+        !currentEdu.degreeName &&
+        !looksLikeActionSentence &&
+        EDUCATION_KEYWORD_RE.test(text) &&
+        text.length <= 100
+      ) {
+        currentEdu.degreeName = text.replace(/\.$/, '').trim();
+      } else {
+        currentEdu.academicActivities = currentEdu.academicActivities
+          ? `${currentEdu.academicActivities} ${text}`
+          : text;
+      }
       lastEduField = 'activities';
       continue;
     }
@@ -822,7 +863,19 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     }
 
     const { main, dateRaw } = splitTrailingDateSegment(text);
-    const parsedDate = parseSingleDate(dateRaw);
+    const parsedSingleDate = parseSingleDate(dateRaw);
+    const parsedRangeDate = !parsedSingleDate ? parseDateRange(dateRaw) : null;
+    const parsedDate = parsedSingleDate
+      ? parsedSingleDate
+      : parsedRangeDate
+        ? {
+            month: parsedRangeDate.endMonth || parsedRangeDate.startMonth,
+            year: parsedRangeDate.endYear || parsedRangeDate.startYear,
+            isExpected: false,
+            isInProgress: parsedRangeDate.isPresent,
+            yearOnly: parsedRangeDate.yearOnly,
+          }
+        : null;
     const { title, org } = splitTitleAndOrg(main);
 
     // If currentEdu has degree but no university yet and this line has no date, treat as university line
@@ -1183,17 +1236,30 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     if (pipeParts.length >= 2) {
       certMain = pipeParts[0].trim();
       const rhs = pipeParts.slice(1).join(' | ').trim();
-      const rhsSplit = splitTrailingDateSegment(rhs);
-      if (rhsSplit.dateRaw) {
-        certDateRaw = rhsSplit.dateRaw;
-        certDetailInline = rhsSplit.main.replace(/[,\-–—|\s]+$/, '').trim();
+      if (parseSingleDate(rhs) || parseDateRange(rhs)) {
+        // Pure date like "Dec 2026" or "2026" — keep detail empty
+        certDateRaw = rhs;
       } else {
-        const trailingYearMatch = rhs.match(/^(.*?)[,\s]+((?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2})$/i);
-        if (trailingYearMatch) {
-          certDetailInline = trailingYearMatch[1].replace(/[,\s]+$/, '').trim();
-          certDateRaw = trailingYearMatch[2].trim();
+        const trailingCommaDate = rhs.match(
+          /^(.*?),\s*((?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2})$/i,
+        );
+        if (trailingCommaDate) {
+          certDetailInline = trailingCommaDate[1].trim();
+          certDateRaw = trailingCommaDate[2].trim();
         } else {
-          certDateRaw = rhs;
+          const rhsSplit = splitTrailingDateSegment(rhs);
+          if (rhsSplit.dateRaw) {
+            const candidateDetail = rhsSplit.main.replace(/[,\-–—|\s]+$/, '').trim();
+            // Avoid dangling fragments like "Apr 2026 and" when multiple dates appear
+            if (candidateDetail && !/\b(?:and|&)$/i.test(candidateDetail)) {
+              certDetailInline = candidateDetail;
+              certDateRaw = rhsSplit.dateRaw;
+            } else {
+              certDateRaw = rhs;
+            }
+          } else {
+            certDateRaw = rhs;
+          }
         }
       }
     } else {
@@ -1376,7 +1442,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   // --- 8. Languages ---
   const langLines = buckets.languages.map((l) => l.text.trim()).filter(Boolean);
   for (const line of langLines) {
-    const inlinePersonal = line.match(/^personal\s+skills?\s*(?:—|–|:)\s+(.+)$/i);
+    const inlinePersonal = line.match(/^personal(?:\s+skills?)?\s*(?:—|–|:)\s+(.+)$/i);
     if (inlinePersonal) {
       for (const item of inlinePersonal[1].split(/\s*[,;|•]\s*/)) {
         const clean = item.trim();

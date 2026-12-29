@@ -328,6 +328,104 @@ describe('CV import extractors, parser, and merge logic', () => {
     expect(result.proposed.extracurriculars[0].role).toBe('IEEE Student Branch');
   });
 
+  it('parses CADS Word-exported CV layouts (university+CGPA line, wrapped coursework, same-year ranges, compact certs, personal skills, PUA bullets)', () => {
+    const pasted = [
+      'Omar Khaled',
+      'AI/ML Engineer',
+      'Cairo, Egypt | +20 100 555 0101 | omar.khaled@example.com',
+      'https://linkedin.com/in/omar-khaled-demo | https://github.com/omar-khaled-demo',
+      '',
+      'PROFILE',
+      'Final-year AI and Data Science student with research experience in quantization.',
+      '',
+      'EDUCATION',
+      'B.Tech. in Artificial Intelligence and Data Science Expected Jun 2027',
+      'Elsewedy University of Technology (SUTech), Egypt | CGPA 4.00/4.30 | Ranked second in department',
+      '\uF0B7 Coursework: Machine Learning, Algorithms for Data Science, Data Structures and Algorithms, Probability and',
+      'Statistics, Applied Discrete Mathematics',
+      '\uF0B7 Activities: IEEE SUTech AI instructor, ATS CV Builder developer',
+      'HKUST (Guangzhou) Summer School, China Jun – Aug 2026',
+      '\uF0B7 Completed Machine Learning Systems and Theories in Data Science during a seven-week program.',
+      '',
+      'EXPERIENCE',
+      'Point-of-Sale Installation Intern | Advanced Computer Technology (ACT) Jul – Aug 2024',
+      '\uF0B7 Installed Oracle point-of-sale systems with a team and resolved hardware and software issues.',
+      '',
+      'CERTIFICATES AND AWARDS',
+      '\uF0B7 IBM RAG and Agentic AI Specialization, Coursera | Dec 2026',
+      '\uF0B7 HKUST (Guangzhou) Summer School Scholarship, SUTech | One of two selected from 1,000+ students, 2026',
+      '\uF0B7 Dean’s List (Top Achiever), SUTech | Apr 2026 and Apr 2025',
+      '',
+      'SKILLS',
+      'Technical: Python, SQL, PyTorch, scikit-learn',
+      'Languages: Arabic (native), English (CEFR C1)',
+      'Personal: Analytical thinking, problem-solving, teamwork',
+    ].join('\n');
+
+    const result = parseExtractedDocument(extractFromPlainText(pasted, 'paste'));
+
+    // Education 1: university preserved, wrapped coursework joined, activities separated
+    expect(result.proposed.education).toHaveLength(2);
+    expect(result.proposed.education[0].degreeName).toBe(
+      'B.Tech. in Artificial Intelligence and Data Science',
+    );
+    expect(result.proposed.education[0].universityName).toBe(
+      'Elsewedy University of Technology (SUTech), Egypt',
+    );
+    expect(result.proposed.education[0].gpaEarned).toBe('4.00');
+    expect(result.proposed.education[0].gpaScale).toBe('4.30');
+    expect(result.proposed.education[0].relevantCoursework).toContain(
+      'Probability and Statistics, Applied Discrete Mathematics',
+    );
+    expect(result.proposed.education[0].academicActivities).toContain('IEEE SUTech AI instructor');
+    expect(result.proposed.education[0].academicActivities).not.toContain('Coursework:');
+
+    // Education 2: same-year range Jun – Aug 2026 and bullet kept in activities, not degreeName
+    expect(result.proposed.education[1].universityName).toBe(
+      'HKUST (Guangzhou) Summer School, China',
+    );
+    expect(result.proposed.education[1].graduationMonth).toBe('08');
+    expect(result.proposed.education[1].graduationYear).toBe('2026');
+    expect(result.proposed.education[1].degreeName).toBe('');
+    expect(result.proposed.education[1].academicActivities).toContain(
+      'Completed Machine Learning Systems',
+    );
+
+    // Experience: same-year range Jul – Aug 2024 cleanly separated from organization
+    expect(result.proposed.experience).toHaveLength(1);
+    expect(result.proposed.experience[0].organization).toBe('Advanced Computer Technology (ACT)');
+    expect(result.proposed.experience[0].startMonth).toBe('07');
+    expect(result.proposed.experience[0].startYear).toBe('2024');
+    expect(result.proposed.experience[0].endMonth).toBe('08');
+    expect(result.proposed.experience[0].endYear).toBe('2024');
+
+    // Certificates: clean month/year without "Dec, 2026" or "and," artifacts
+    expect(result.proposed.certificates).toHaveLength(3);
+    expect(result.proposed.certificates[0]).toMatchObject({
+      name: 'IBM RAG and Agentic AI Specialization',
+      organization: 'Coursera',
+      month: '12',
+      year: '2026',
+      detail: '',
+    });
+    expect(result.proposed.certificates[1]).toMatchObject({
+      name: 'HKUST (Guangzhou) Summer School Scholarship',
+      organization: 'SUTech',
+      year: '2026',
+      detail: 'One of two selected from 1,000+ students',
+    });
+    expect(result.proposed.certificates[2].detail).not.toMatch(/\band$/i);
+
+    // Skills: Technical + Languages + Personal all captured
+    expect(result.proposed.skills.technical).toEqual(['Python', 'SQL', 'PyTorch', 'scikit-learn']);
+    expect(result.proposed.languages).toHaveLength(2);
+    expect((result.proposed.skills.personal ?? []).map((p) => p.name)).toEqual([
+      'Analytical thinking',
+      'problem-solving',
+      'teamwork',
+    ]);
+  });
+
   it('rejects oversized, unsupported, empty, malformed, and scanned PDF files with specific errors', async () => {
     const unsupported = new File(['hello'], 'resume.rtf', { type: 'application/rtf' });
     await expect(extractFromFile(unsupported)).rejects.toMatchObject({
