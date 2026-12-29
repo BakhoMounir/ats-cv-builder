@@ -7,7 +7,20 @@ import {
 } from './types';
 
 const BULLET_PREFIX_RE = /^(?:[\uE000-\uF8FF•●▪▫◦‣⁃·∙]\s*|[-–—*]\s+)/;
-const URL_IN_TEXT_RE = /https:\/\/[^\s<>)"'\]|]+/gi;
+const URL_IN_TEXT_RE = /https?:\/\/[^\s<>)"'\]|]+/gi;
+const BARE_PROFILE_OR_REPO_URL_RE =
+  /(?<![/@\w])(?:www\.)?(?:github\.com\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?|linkedin\.com\/in\/[A-Za-z0-9%_.-]+\/?|behance\.net\/[A-Za-z0-9_.-]+)(?![A-Za-z0-9_./-])/gi;
+
+function normalizeExtractedUrl(raw: string): string {
+  const cleaned = raw.trim().replace(/[.,;:]+$/, '');
+  if (/^http:\/\//i.test(cleaned)) {
+    return cleaned.replace(/^http:\/\//i, 'https://');
+  }
+  if (/^https:\/\//i.test(cleaned)) {
+    return cleaned;
+  }
+  return `https://${cleaned}`;
+}
 
 function sanitizeExtractedLineText(raw: string): string {
   return raw
@@ -18,8 +31,16 @@ function sanitizeExtractedLineText(raw: string): string {
 }
 
 function extractHttpsUrlsFromString(text: string): string[] {
-  const matches = text.match(URL_IN_TEXT_RE) ?? [];
-  return matches.map((u) => u.replace(/[.,;:]+$/, ''));
+  const found = new Set<string>();
+  const explicit = text.match(URL_IN_TEXT_RE) ?? [];
+  for (const u of explicit) {
+    found.add(normalizeExtractedUrl(u));
+  }
+  const bare = text.match(BARE_PROFILE_OR_REPO_URL_RE) ?? [];
+  for (const u of bare) {
+    found.add(normalizeExtractedUrl(u));
+  }
+  return [...found];
 }
 
 const MD_HEADING_RE = /^(#{1,6})\s+(.+)$/;
@@ -158,6 +179,7 @@ function extractParagraphText(
   p: Element,
   relsMap: Map<string, string>,
   urlSet: Set<string>,
+  lineUrls?: Set<string>,
 ): string {
   const parts: string[] = [];
 
@@ -181,8 +203,10 @@ function extractParagraphText(
     if (local === 'hyperlink') {
       const rId = getAttrLocal(el, 'id');
       const target = rId ? relsMap.get(rId) : undefined;
-      if (target && target.startsWith('https://')) {
-        urlSet.add(target);
+      if (target && /^https?:\/\//i.test(target)) {
+        const norm = normalizeExtractedUrl(target);
+        urlSet.add(norm);
+        lineUrls?.add(norm);
       }
       for (let i = 0; i < el.childNodes.length; i += 1) {
         visit(el.childNodes[i]);
@@ -278,12 +302,15 @@ export async function extractFromDocxBytes(bytes: Uint8Array): Promise<Extracted
       }
     }
 
-    const rawText = extractParagraphText(p, relsMap, urlSet);
+    const paraUrls = new Set<string>();
+    const rawText = extractParagraphText(p, relsMap, urlSet, paraUrls);
     for (const subLine of rawText.split('\n')) {
       const trimmed = subLine.replace(/\s+/g, ' ').trim();
       if (!trimmed) continue;
+      const subUrls = new Set<string>(paraUrls);
       for (const u of extractHttpsUrlsFromString(trimmed)) {
         urlSet.add(u);
+        subUrls.add(u);
       }
       const hasBulletChar = BULLET_PREFIX_RE.test(trimmed);
       const cleaned = sanitizeExtractedLineText(
@@ -293,6 +320,7 @@ export async function extractFromDocxBytes(bytes: Uint8Array): Promise<Extracted
         text: cleaned,
         isHeading,
         isBullet: isBullet || hasBulletChar,
+        urls: subUrls.size > 0 ? [...subUrls] : undefined,
       });
     }
   };
@@ -398,13 +426,27 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
       const page = await pdfDoc.getPage(pageNum);
       const textContent = await page.getTextContent();
 
-      // Extract clickable HTTPS link annotations from the page
+      // Extract clickable HTTP/HTTPS link annotations with their bounding boxes
+      const pageLinkAnnots: Array<{ url: string; yMin: number; yMax: number }> = [];
       try {
         const annotations = await page.getAnnotations();
         for (const annot of annotations) {
           const maybeUrl = (annot as { url?: unknown }).url;
-          if (typeof maybeUrl === 'string' && maybeUrl.startsWith('https://')) {
-            urlSet.add(maybeUrl.trim());
+          const maybeRect = (annot as { rect?: unknown }).rect;
+          if (typeof maybeUrl === 'string' && /^https?:\/\//i.test(maybeUrl.trim())) {
+            const normUrl = normalizeExtractedUrl(maybeUrl);
+            urlSet.add(normUrl);
+            if (Array.isArray(maybeRect) && maybeRect.length === 4) {
+              const y1 = Number(maybeRect[1]);
+              const y2 = Number(maybeRect[3]);
+              if (Number.isFinite(y1) && Number.isFinite(y2)) {
+                pageLinkAnnots.push({
+                  url: normUrl,
+                  yMin: Math.min(y1, y2) - 4,
+                  yMax: Math.max(y1, y2) + 4,
+                });
+              }
+            }
           }
         }
       } catch {
@@ -476,8 +518,18 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
         if (!trimmed) continue;
 
         totalNonSpaceChars += trimmed.replace(/\s+/g, '').length;
+        const lineUrls = new Set<string>();
         for (const u of extractHttpsUrlsFromString(trimmed)) {
           urlSet.add(u);
+          lineUrls.add(u);
+        }
+        const lineY = cluster[0]?.y;
+        if (typeof lineY === 'number') {
+          for (const annot of pageLinkAnnots) {
+            if (lineY >= annot.yMin && lineY <= annot.yMax) {
+              lineUrls.add(annot.url);
+            }
+          }
         }
 
         const isBullet = BULLET_PREFIX_RE.test(trimmed);
@@ -489,6 +541,7 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
           text: cleaned,
           isBullet,
           page: pageNum,
+          urls: lineUrls.size > 0 ? [...lineUrls] : undefined,
         });
       }
     }

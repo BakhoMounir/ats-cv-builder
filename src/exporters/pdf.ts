@@ -777,7 +777,7 @@ export async function generatePdf(
         });
       }
       if (edu.academicActivities) {
-        const m = drawLabeledLine('Activities', edu.academicActivities);
+        const m = drawBullet(edu.academicActivities);
         totalLines += m.lineCount;
         layoutItems.push({
           id: `edu-${edu.id}-activities`,
@@ -807,30 +807,6 @@ export async function generatePdf(
         excerpt: makeExcerpt([edu.degreeName, edu.universityName].filter(Boolean).join(' — ')),
       });
     });
-    if (isCads && cv.extracurriculars.length > 0) {
-      cv.extracurriculars.forEach((extra, idx) => {
-        const left = [extra.role, extra.organization].filter(Boolean).join(', ');
-        const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
-        const summary = extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
-        const text = `${header}${summary}`.trim();
-        if (text) {
-          const m = drawLabeledLine('Activities', text);
-          layoutItems.push({
-            id: `edu-extra-${extra.id}`,
-            fieldId: `extracurricular-${idx}-role`,
-            section: 'extracurriculars',
-            entryId: extra.id,
-            entryIndex: idx,
-            entryTitle: extra.role || extra.organization,
-            kind: 'activities',
-            startPage: m.startPage,
-            endPage: m.endPage,
-            lineCount: m.lineCount,
-            excerpt: makeExcerpt(text),
-          });
-        }
-      });
-    }
     y -= 2;
   }
 

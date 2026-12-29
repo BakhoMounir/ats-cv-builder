@@ -243,27 +243,7 @@ export function CvPreview({
         return { edu, idx, headerPage, cwPage, actPage };
       });
 
-      const lastEduPage =
-        eduEntries.length > 0 ? eduEntries[eduEntries.length - 1].actPage : 1;
-
-      const cadsExtras = isCads
-        ? cv.extracurriculars
-            .map((extra, idx) => {
-              const left = [extra.role, extra.organization].filter(Boolean).join(', ');
-              const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
-              const summary =
-                extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
-              const text = `${header}${summary}`.trim();
-              const page = getLeafPage(`edu-extra-${extra.id}`, lastEduPage);
-              return { extra, idx, text, page };
-            })
-            .filter((item) => Boolean(item.text))
-        : [];
-
-      const allPages = [
-        ...eduEntries.flatMap((e) => [e.headerPage, e.cwPage, e.actPage]),
-        ...cadsExtras.map((e) => e.page),
-      ];
+      const allPages = eduEntries.flatMap((e) => [e.headerPage, e.cwPage, e.actPage]);
       const firstPage = Math.min(...allPages);
 
       const visibleEdu = eduEntries.filter(
@@ -272,9 +252,8 @@ export function CvPreview({
           (Boolean(e.edu.relevantCoursework) && e.cwPage === pageNum) ||
           (Boolean(e.edu.academicActivities) && e.actPage === pageNum),
       );
-      const visibleExtras = cadsExtras.filter((e) => e.page === pageNum);
 
-      if (visibleEdu.length === 0 && visibleExtras.length === 0) return null;
+      if (visibleEdu.length === 0) return null;
 
       return (
         <section key="education" className="cv-section">
@@ -313,20 +292,15 @@ export function CvPreview({
                 </p>
               )}
               {edu.academicActivities && actPage === pageNum && (
-                <p className="cv-detail-line">
-                  <span {...jumpProps(`education-${idx}-activities`, 'Activities')}>
-                    <strong>Activities:</strong> {edu.academicActivities}
-                  </span>
-                </p>
+                <ul className="cv-bullet-list">
+                  <li>
+                    <span {...jumpProps(`education-${idx}-activities`, 'Education details')}>
+                      {edu.academicActivities}
+                    </span>
+                  </li>
+                </ul>
               )}
             </div>
-          ))}
-          {visibleExtras.map(({ extra, idx, text }) => (
-            <p key={extra.id} className="cv-detail-line">
-              <span {...jumpProps(`extracurricular-${idx}-role`, `Activity #${idx + 1}`)}>
-                <strong>Activities:</strong> {text}
-              </span>
-            </p>
           ))}
         </section>
       );

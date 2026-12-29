@@ -159,7 +159,7 @@ export function App() {
   const editorSectionOrder = useMemo(
     () =>
       cvMode === 'cads'
-        ? ['objective', 'education', 'extracurriculars', 'experience', 'projects', 'certificates', 'skills']
+        ? ['objective', 'education', 'experience', 'projects', 'certificates', 'skills']
         : resolveSectionOrder(
             draft.sectionOrder,
             (draft.customSections ?? []).map((s) => s.id),

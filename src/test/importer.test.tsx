@@ -333,7 +333,7 @@ describe('CV import extractors, parser, and merge logic', () => {
       'Omar Khaled',
       'AI/ML Engineer',
       'Cairo, Egypt | +20 100 555 0101 | omar.khaled@example.com',
-      'https://linkedin.com/in/omar-khaled-demo | https://github.com/omar-khaled-demo',
+      'linkedin.com/in/omar-khaled-demo | github.com/omar-khaled-demo',
       '',
       'PROFILE',
       'Final-year AI and Data Science student with research experience in quantization.',
@@ -363,6 +363,10 @@ describe('CV import extractors, parser, and merge logic', () => {
     ].join('\n');
 
     const result = parseExtractedDocument(extractFromPlainText(pasted, 'paste'));
+
+    // Bare LinkedIn & GitHub profile links (without https://) normalized cleanly
+    expect(result.proposed.contact.linkedinUrl).toBe('https://linkedin.com/in/omar-khaled-demo');
+    expect(result.proposed.contact.githubUrl).toBe('https://github.com/omar-khaled-demo');
 
     // Education 1: university preserved, wrapped coursework joined, activities separated
     expect(result.proposed.education).toHaveLength(2);

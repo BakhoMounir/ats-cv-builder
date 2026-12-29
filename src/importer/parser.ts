@@ -610,6 +610,16 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     for (const u of urlsInLine) {
       contactUrls.add(u.replace(/[.,;:]+$/, ''));
     }
+    for (const u of line.urls ?? []) {
+      contactUrls.add(u);
+    }
+    const bareProfileMatches =
+      text.match(
+        /(?<![/@\w])(?:www\.)?(?:github\.com\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?|linkedin\.com\/in\/[A-Za-z0-9%_.-]+\/?|behance\.net\/[A-Za-z0-9_.-]+)/gi,
+      ) ?? [];
+    for (const bare of bareProfileMatches) {
+      contactUrls.add(`https://${bare.replace(/[.,;:]+$/, '')}`);
+    }
 
     const emailMatch = text.match(EMAIL_RE);
     if (emailMatch && !draft.contact.email) {
@@ -623,7 +633,9 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
     // Check pipe-separated contact tokens for city, country
     const segments = text.split(/\s*[|•]\s*/).map((s) => s.trim()).filter(Boolean);
-    let consumedAnyContact = Boolean(emailMatch || phoneMatch || urlsInLine.length > 0);
+    let consumedAnyContact = Boolean(
+      emailMatch || phoneMatch || urlsInLine.length > 0 || bareProfileMatches.length > 0,
+    );
 
     for (const seg of segments) {
       if (EMAIL_RE.test(seg) || PHONE_RE.test(seg) || /https?:\/\//i.test(seg)) continue;
@@ -1126,16 +1138,20 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       let urlInHeader = '';
       let withoutUrl = text;
       const labeledUrlInHeader = text.match(
-        /\s*\|\s*(?:github|repo(?:sitory)?|demo|link|url|paper)\s*:\s*(https:\/\/[^\s|]+)/i,
+        /\s*\|\s*(?:github|repo(?:sitory)?|demo|link|url|paper)\s*:\s*(https?:\/\/[^\s|]+)/i,
       );
       if (labeledUrlInHeader) {
-        urlInHeader = labeledUrlInHeader[1].replace(/[.,;:]+$/, '');
+        urlInHeader = labeledUrlInHeader[1]
+          .replace(/^http:\/\//i, 'https://')
+          .replace(/[.,;:]+$/, '');
         withoutUrl = text.replace(labeledUrlInHeader[0], '').trim();
       } else {
         const bareUrl = text.match(URL_RE)?.[0] ?? '';
         if (bareUrl) {
           urlInHeader = bareUrl.replace(/[.,;:]+$/, '');
           withoutUrl = text.replace(bareUrl, '').replace(/[|—–-]+$/, '').trim();
+        } else if (line.urls && line.urls.length > 0) {
+          urlInHeader = line.urls[0];
         }
       }
 

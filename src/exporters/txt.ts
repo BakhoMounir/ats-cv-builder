@@ -50,19 +50,9 @@ export function generatePlainText(cv: NormalizedCV): string {
             lines.push(`Relevant Coursework: ${edu.relevantCoursework}`);
           }
           if (edu.academicActivities) {
-            lines.push(`Activities: ${edu.academicActivities}`);
+            lines.push(`- ${edu.academicActivities}`);
           }
         });
-        if (isCads && cv.extracurriculars.length > 0) {
-          cv.extracurriculars.forEach((extra) => {
-            const left = [extra.role, extra.organization].filter(Boolean).join(', ');
-            const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
-            const summary = extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
-            if (header || summary) {
-              lines.push(`Activities: ${header}${summary}`);
-            }
-          });
-        }
       }
       continue;
     }

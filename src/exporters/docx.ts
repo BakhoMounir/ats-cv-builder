@@ -360,19 +360,9 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
             children.push(makeLabeledParagraph('Relevant Coursework', edu.relevantCoursework, p));
           }
           if (edu.academicActivities) {
-            children.push(makeLabeledParagraph('Activities', edu.academicActivities, p));
+            children.push(makeBulletParagraph(edu.academicActivities, p));
           }
         });
-        if (isCads && cv.extracurriculars.length > 0) {
-          cv.extracurriculars.forEach((extra) => {
-            const left = [extra.role, extra.organization].filter(Boolean).join(', ');
-            const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
-            const summary = extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
-            if (header || summary) {
-              children.push(makeLabeledParagraph('Activities', `${header}${summary}`, p));
-            }
-          });
-        }
       }
       continue;
     }
