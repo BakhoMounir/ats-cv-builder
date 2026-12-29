@@ -10,6 +10,7 @@ import {
   TextRun,
   convertMillimetersToTwip,
 } from 'docx';
+import { formatCertificateBulletLine } from '../model/normalize';
 import type { NormalizedCV } from '../model/types';
 
 // A4 portrait: 210mm x 297mm, CADS 20mm margins -> 170mm content width
@@ -415,12 +416,9 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (cv.certificates.length > 0) {
         children.push(makeSectionHeading('Certificates and awards', p));
         cv.certificates.forEach((cert) => {
-          children.push(
-            makeEntryHeader(cert.titleLine, cert.organization, cert.dateLabel || cert.year, p),
-          );
-          const combinedDetail = [cert.detail, cert.competitiveScale].filter(Boolean).join(' · ');
-          if (combinedDetail) {
-            children.push(makeBodyParagraph(combinedDetail, p, p.muted));
+          const bulletLine = formatCertificateBulletLine(cert);
+          if (bulletLine) {
+            children.push(makeBulletParagraph(bulletLine, p));
           }
           if (cert.credentialUrl) {
             children.push(makeLinkParagraph('Credential', cert.credentialUrl, p));

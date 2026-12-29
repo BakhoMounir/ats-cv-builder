@@ -3,6 +3,7 @@ import { PDFDocument, PDFName, PDFString, rgb, type PDFFont, type PDFPage } from
 import regularFontUrl from '../assets/fonts/LiberationSans-Regular.ttf?url';
 import boldFontUrl from '../assets/fonts/LiberationSans-Bold.ttf?url';
 import italicFontUrl from '../assets/fonts/LiberationSans-Italic.ttf?url';
+import { formatCertificateBulletLine } from '../model/normalize';
 import type { NormalizedCV } from '../model/types';
 
 export const MAX_CV_PAGES = 2;
@@ -929,20 +930,15 @@ export async function generatePdf(
     y -= 2;
   }
 
-  // 6. Certificates and Awards
+  // 6. Certificates and Awards (compact single-line bullets: "Name, Organization | Detail, Date")
   if (sectionKey === 'certificates' && cv.certificates.length > 0) {
     drawSectionHeading('Certificates and awards');
     cv.certificates.forEach((cert, idx) => {
-      if (idx > 0) y -= 4;
-      const entryStartPage = drawEntryHeader(cert.titleLine, cert.organization, cert.dateLabel || cert.year, 0);
-      let totalLines = 1;
-      const combinedDetail = [cert.detail, cert.competitiveScale].filter(Boolean).join(' · ');
-      if (combinedDetail) {
-        const m = drawParagraph(combinedDetail, regular, mutedInk);
-        totalLines += m.lineCount;
-      }
+      const bulletLine = formatCertificateBulletLine(cert);
+      const m = drawBullet(bulletLine);
+      let totalLines = m.lineCount;
       if (cert.credentialUrl) {
-        drawLinkLine('Credential', cert.credentialUrl, cert.credentialUrl);
+        drawLinkLine('Credential', cert.credentialUrl, cert.credentialUrl, marginX + BULLET_INDENT);
         totalLines += 1;
       }
       layoutItems.push({
@@ -953,10 +949,10 @@ export async function generatePdf(
         entryIndex: idx,
         entryTitle: cert.name,
         kind: 'certificate',
-        startPage: entryStartPage,
+        startPage: m.startPage,
         endPage: currentPageNumber,
         lineCount: totalLines,
-        excerpt: makeExcerpt([cert.name, cert.organization].filter(Boolean).join(' — ')),
+        excerpt: makeExcerpt(bulletLine),
       });
     });
     y -= 2;

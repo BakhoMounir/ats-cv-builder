@@ -1,3 +1,4 @@
+import { formatCertificateBulletLine } from '../model/normalize';
 import type { NormalizedCV } from '../model/types';
 
 export function generatePlainText(cv: NormalizedCV): string {
@@ -112,13 +113,9 @@ export function generatePlainText(cv: NormalizedCV): string {
       if (cv.certificates.length > 0) {
         lines.push('');
         lines.push('CERTIFICATES AND AWARDS');
-        cv.certificates.forEach((cert, idx) => {
-          if (idx > 0) lines.push('');
-          const left = [cert.titleLine, cert.organization].filter(Boolean).join(' — ');
-          const header = [left, cert.dateLabel || cert.year].filter(Boolean).join(' | ');
-          if (header) lines.push(header);
-          const combinedDetail = [cert.detail, cert.competitiveScale].filter(Boolean).join(' · ');
-          if (combinedDetail) lines.push(combinedDetail);
+        cv.certificates.forEach((cert) => {
+          const bulletLine = formatCertificateBulletLine(cert);
+          if (bulletLine) lines.push(`- ${bulletLine}`);
           if (cert.credentialUrl) lines.push(`Credential: ${cert.credentialUrl}`);
         });
       }

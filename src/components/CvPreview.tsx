@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { generatePdf, MAX_CV_PAGES, type PdfLayoutItem } from '../exporters/pdf';
 import { generatePlainText } from '../exporters/txt';
 import { extractFromPdfBytes } from '../importer/extractors';
+import { formatCertificateBulletLine } from '../model/normalize';
 import type { ShortenSuggestion } from '../model/shortenAdvice';
 import type { NormalizedCV } from '../model/types';
 import { ShortenPanel } from './ShortenPanel';
@@ -513,45 +514,28 @@ export function CvPreview({
           <h2 className={`cv-section-heading ${pageNum > firstPage ? 'cv-section-continued' : ''}`}>
             {pageNum > firstPage ? 'Certificates and awards (continued)' : 'Certificates and awards'}
           </h2>
-          {visible.map(({ cert, idx }) => {
-            const combinedDetail = [cert.detail, cert.competitiveScale]
-              .filter(Boolean)
-              .join(' · ');
-            return (
-              <div key={cert.id} className="cv-entry">
-                <div
-                  {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}
-                  className="cv-entry-header cv-jump-target"
-                >
-                  <span className="cv-entry-left">
-                    <strong>{cert.titleLine}</strong>
-                    {cert.titleLine && cert.organization ? ' — ' : ''}
-                    <span>{cert.organization}</span>
+          <ul className="cv-bullet-list">
+            {visible.map(({ cert, idx }) => {
+              const bulletLine = formatCertificateBulletLine(cert);
+              return (
+                <li key={cert.id}>
+                  <span {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}>
+                    {bulletLine}
                   </span>
-                  {(cert.dateLabel || cert.year) && (
-                    <span className="cv-entry-date">{cert.dateLabel || cert.year}</span>
+                  {cert.credentialUrl && (
+                    <div className="cv-detail-line">
+                      <span {...jumpProps(`certificate-${idx}-credentialUrl`, 'Credential URL')}>
+                        Credential:{' '}
+                        <a href={cert.credentialUrl} tabIndex={-1}>
+                          {cert.credentialUrl}
+                        </a>
+                      </span>
+                    </div>
                   )}
-                </div>
-                {combinedDetail && (
-                  <p className="cv-detail-line cv-muted">
-                    <span {...jumpProps(`certificate-${idx}-detail`, 'Certificate detail')}>
-                      {combinedDetail}
-                    </span>
-                  </p>
-                )}
-                {cert.credentialUrl && (
-                  <p className="cv-detail-line">
-                    <span {...jumpProps(`certificate-${idx}-credentialUrl`, 'Credential URL')}>
-                      Credential:{' '}
-                      <a href={cert.credentialUrl} tabIndex={-1}>
-                        {cert.credentialUrl}
-                      </a>
-                    </span>
-                  </p>
-                )}
-              </div>
-            );
-          })}
+                </li>
+              );
+            })}
+          </ul>
         </section>
       );
     }

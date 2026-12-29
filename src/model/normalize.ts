@@ -104,11 +104,38 @@ export function countCourseworkItems(raw: string): number {
     .filter(Boolean).length;
 }
 
+/**
+ * Sanitizes copied/imported text so Word Symbol / Private Use Area bullet glyphs
+ * (such as U+F0B7 "") and invisible zero-width/control characters never break PDF rendering.
+ * Preserves genuinely unsupported non-PUA glyphs (e.g., emojis) so PdfGlyphError still reports them.
+ */
+export function sanitizeRenderableText(raw: string): string {
+  return raw
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u200B-\u200F\u2028\u2029\uFEFF\u00AD\u2060]/g, '')
+    .replace(/[\uE000-\uF8FF]+/g, '')
+    .trim();
+}
+
+export function formatCertificateBulletLine(cert: {
+  name: string;
+  organization: string;
+  detail: string | null;
+  competitiveScale: string | null;
+  dateLabel: string;
+  year: string;
+}): string {
+  const left = [cert.name, cert.organization].filter(Boolean).join(', ');
+  const datePart = cert.dateLabel || cert.year;
+  const right = [cert.detail, cert.competitiveScale, datePart].filter(Boolean).join(', ');
+  return [left, right].filter(Boolean).join(' | ');
+}
+
 export function deduplicateSkills(skills: ReadonlyArray<string>): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of skills) {
-    const trimmed = raw.trim();
+    const trimmed = sanitizeRenderableText(raw);
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
     if (seen.has(key)) continue;
@@ -119,7 +146,9 @@ export function deduplicateSkills(skills: ReadonlyArray<string>): string[] {
 }
 
 export function cleanBullets(bullets: ReadonlyArray<string>): string[] {
-  return bullets.map((b) => b.trim()).filter((b) => b.length > 0);
+  return bullets
+    .map((b) => sanitizeRenderableText(b).replace(/^[•●▪▫◦‣⁃·∙]\s*/, '').trim())
+    .filter((b) => b.length > 0);
 }
 
 function yearMonthSortValue(year: string, month: string, isOngoing = false): number {
@@ -140,15 +169,15 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     bodyFontSizePt: draft.typography?.bodyFontSizePt ?? 11,
     fontFamily: draft.typography?.fontFamily ?? 'Arial',
   } as const;
-  const fullName = draft.contact.fullName.trim();
-  const preferredFirstName = (draft.contact.preferredFirstName ?? '').trim();
-  const preferredLastName = (draft.contact.preferredLastName ?? '').trim();
-  const targetRole = draft.contact.targetRole.trim();
-  const city = draft.contact.city.trim();
-  const country = draft.contact.country.trim();
+  const fullName = sanitizeRenderableText(draft.contact.fullName);
+  const preferredFirstName = sanitizeRenderableText(draft.contact.preferredFirstName ?? '');
+  const preferredLastName = sanitizeRenderableText(draft.contact.preferredLastName ?? '');
+  const targetRole = sanitizeRenderableText(draft.contact.targetRole);
+  const city = sanitizeRenderableText(draft.contact.city);
+  const country = sanitizeRenderableText(draft.contact.country);
   const location = [city, country].filter(Boolean).join(', ');
-  const email = draft.contact.email.trim();
-  const phone = draft.contact.phone.trim();
+  const email = sanitizeRenderableText(draft.contact.email);
+  const phone = sanitizeRenderableText(draft.contact.phone);
 
   const links: NormalizedLink[] = [];
   const linkedin = normalizeUrlText(draft.contact.linkedinUrl);
@@ -175,7 +204,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     }
   }
 
-  const objective = draft.objective.text.trim().replace(/\s+/g, ' ');
+  const objective = sanitizeRenderableText(draft.objective.text).replace(/\s+/g, ' ');
 
   const rawEducation = draft.education.filter(
     (e) =>
@@ -201,13 +230,13 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       : '';
     return {
       id: e.id,
-      degreeName: e.degreeName.trim(),
-      programme: (e.programme ?? '').trim(),
-      universityName: e.universityName.trim(),
+      degreeName: sanitizeRenderableText(e.degreeName),
+      programme: sanitizeRenderableText(e.programme ?? ''),
+      universityName: sanitizeRenderableText(e.universityName),
       dateLabel,
       gpaText: formatGpaIfEligible(e, cvMode),
-      relevantCoursework: e.relevantCoursework.trim() || null,
-      academicActivities: e.academicActivities.trim() || null,
+      relevantCoursework: sanitizeRenderableText(e.relevantCoursework) || null,
+      academicActivities: sanitizeRenderableText(e.academicActivities) || null,
     };
   });
 
@@ -234,12 +263,12 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       : rawExperience;
 
   const experience = sortedExperience.map((e) => {
-    const organization = e.organization.trim();
-    const loc = e.location.trim();
+    const organization = sanitizeRenderableText(e.organization);
+    const loc = sanitizeRenderableText(e.location);
     const organizationLine = [organization, loc].filter(Boolean).join(', ');
     return {
       id: e.id,
-      role: e.role.trim(),
+      role: sanitizeRenderableText(e.role),
       organization,
       location: loc,
       organizationLine,
@@ -259,8 +288,8 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     : draft.projects
         .filter((p) => p.title.trim() || cleanBullets(p.bullets).length > 0)
         .map((p) => {
-          const title = p.title.trim();
-          const projectType = p.projectType.trim() || null;
+          const title = sanitizeRenderableText(p.title);
+          const projectType = sanitizeRenderableText(p.projectType) || null;
           const titleLine = projectType ? `${title} (${projectType})` : title;
           const dateLabel = p.isInProgress
             ? 'In progress'
@@ -273,7 +302,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
             projectType,
             titleLine,
             dateLabel,
-            technologies: p.technologies.trim() || null,
+            technologies: sanitizeRenderableText(p.technologies) || null,
             url,
             portfolioUrl,
             bullets: cleanBullets(p.bullets),
@@ -293,21 +322,21 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       : rawCertificates;
 
   const certificates = sortedCertificates.map((c) => {
-    const name = c.name.trim();
-    const category = c.category.trim();
+    const name = sanitizeRenderableText(c.name);
+    const category = sanitizeRenderableText(c.category);
     const titleLine = category ? `${name} (${category})` : name;
     const credentialUrl = normalizeUrlText(c.credentialUrl) || null;
     const dateLabel = formatMonthYear(c.month ?? '', c.year);
-    const competitiveScale = (c.competitiveScale ?? '').trim() || null;
-    const detail = c.detail.trim() || null;
+    const competitiveScale = sanitizeRenderableText(c.competitiveScale ?? '') || null;
+    const detail = sanitizeRenderableText(c.detail) || null;
     return {
       id: c.id,
       name,
       category,
       titleLine,
-      organization: c.organization.trim(),
+      organization: sanitizeRenderableText(c.organization),
       dateLabel,
-      year: c.year.trim(),
+      year: sanitizeRenderableText(c.year),
       detail,
       competitiveScale,
       credentialUrl,

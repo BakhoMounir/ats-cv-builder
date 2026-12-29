@@ -6,8 +6,16 @@ import {
   type ImportedLine,
 } from './types';
 
-const BULLET_PREFIX_RE = /^[•●▪▫◦‣⁃\-–—*]\s+/;
+const BULLET_PREFIX_RE = /^(?:[\uE000-\uF8FF•●▪▫◦‣⁃·∙]\s*|[-–—*]\s+)/;
 const URL_IN_TEXT_RE = /https:\/\/[^\s<>)"'\]|]+/gi;
+
+function sanitizeExtractedLineText(raw: string): string {
+  return raw
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u200B-\u200F\u2028\u2029\uFEFF\u00AD\u2060]/g, '')
+    .replace(/[\uE000-\uF8FF]+/g, '')
+    .trim();
+}
 
 function extractHttpsUrlsFromString(text: string): string[] {
   const matches = text.match(URL_IN_TEXT_RE) ?? [];
@@ -87,6 +95,7 @@ export function extractFromPlainText(
     if (isBullet) {
       working = working.replace(BULLET_PREFIX_RE, '').trim();
     }
+    working = sanitizeExtractedLineText(working);
 
     const { text: cleaned, urls: mdUrls } = normalizeMarkdownLine(working, urlSet);
     const allLineUrls = new Set<string>(mdUrls);
@@ -277,7 +286,9 @@ export async function extractFromDocxBytes(bytes: Uint8Array): Promise<Extracted
         urlSet.add(u);
       }
       const hasBulletChar = BULLET_PREFIX_RE.test(trimmed);
-      const cleaned = hasBulletChar ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed;
+      const cleaned = sanitizeExtractedLineText(
+        hasBulletChar ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed,
+      );
       lines.push({
         text: cleaned,
         isHeading,
@@ -470,7 +481,10 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
         }
 
         const isBullet = BULLET_PREFIX_RE.test(trimmed);
-        const cleaned = isBullet ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed;
+        const cleaned = sanitizeExtractedLineText(
+          isBullet ? trimmed.replace(BULLET_PREFIX_RE, '').trim() : trimmed,
+        );
+        if (!cleaned) continue;
         lines.push({
           text: cleaned,
           isBullet,

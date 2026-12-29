@@ -168,6 +168,39 @@ describe('PDF, Word (.docx), and Plain Text (.txt) export parity', () => {
     await expect(generatePdf(cv, fonts)).rejects.toThrow('U+1F680');
   });
 
+  it('sanitizes Word Symbol PUA bullets (U+F0B7) without PDF glyph errors and formats certificates as compact bullets', async () => {
+    const draft = createExampleDraft('mohamed-ai');
+    draft.experience[0].bullets[0] = `\uF0B7 ${draft.experience[0].bullets[0]}`;
+    draft.certificates = [
+      {
+        id: 'cert-ibm',
+        category: 'Course certificate',
+        name: '\uF0B7 IBM RAG and Agentic AI Specialization',
+        organization: 'Coursera',
+        month: '12',
+        year: '2026',
+        credentialUrl: '',
+        detail: '',
+      },
+    ];
+    const cv = normalizeCV(draft);
+    const txt = generatePlainText(cv);
+    const docxBytes = await generateDocxBytes(cv);
+    const pdfResult = await generatePdf(cv, fonts);
+
+    expect(txt).toContain('- IBM RAG and Agentic AI Specialization, Coursera | Dec 2026');
+    expect(txt).not.toContain('\uF0B7');
+
+    const zip = await JSZip.loadAsync(docxBytes);
+    const documentXml = await zip.file('word/document.xml')!.async('string');
+    const docxText = extractDocxText(documentXml);
+    const pdfText = extractPdfTextWithPdftotext(pdfResult.bytes);
+
+    expect(normalizeForParity(docxText)).toBe(normalizeForParity(txt));
+    expect(normalizeForParity(pdfText)).toBe(normalizeForParity(txt));
+    expect(pdfText).toContain('IBM RAG and Agentic AI Specialization, Coursera | Dec 2026');
+  });
+
   const hasLibreOffice = (() => {
     try {
       execFileSync('which', ['libreoffice'], { stdio: 'pipe' });

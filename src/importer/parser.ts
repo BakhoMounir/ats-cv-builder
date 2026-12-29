@@ -1174,8 +1174,39 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
-    const { main, dateRaw } = splitTrailingDateSegment(text);
+    // Support compact bullet format: "Name, Organization | Detail, Dec 2026" or "Name, Organization | Dec 2026"
+    const pipeParts = text.split(/\s*\|\s*/);
+    let certMain = text;
+    let certDateRaw = '';
+    let certDetailInline = '';
+
+    if (pipeParts.length >= 2) {
+      certMain = pipeParts[0].trim();
+      const rhs = pipeParts.slice(1).join(' | ').trim();
+      const rhsSplit = splitTrailingDateSegment(rhs);
+      if (rhsSplit.dateRaw) {
+        certDateRaw = rhsSplit.dateRaw;
+        certDetailInline = rhsSplit.main.replace(/[,\-–—|\s]+$/, '').trim();
+      } else {
+        const trailingYearMatch = rhs.match(/^(.*?)[,\s]+((?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2})$/i);
+        if (trailingYearMatch) {
+          certDetailInline = trailingYearMatch[1].replace(/[,\s]+$/, '').trim();
+          certDateRaw = trailingYearMatch[2].trim();
+        } else {
+          certDateRaw = rhs;
+        }
+      }
+    } else {
+      const split = splitTrailingDateSegment(text);
+      certMain = split.main;
+      certDateRaw = split.dateRaw;
+    }
+
+    const main = certMain;
+    const dateRaw = certDateRaw;
     const yearMatch = dateRaw.match(/(?:19|20)\d{2}/);
+    const monthMatch = dateRaw.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i);
+    const certMonth = monthMatch ? (MONTH_MAP[monthMatch[1].toLowerCase()] ?? '') : '';
     const standaloneYear = text.match(/^((?:19|20)\d{2})$/);
 
     if (currentCert && standaloneYear && !currentCert.year) {
@@ -1219,7 +1250,16 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       continue;
     }
 
-    const { title, org } = splitTitleAndOrg(main);
+    let { title, org } = splitTitleAndOrg(main);
+    if (!org && main.includes(',')) {
+      const lastComma = main.lastIndexOf(',');
+      const leftPart = main.slice(0, lastComma).trim();
+      const rightPart = main.slice(lastComma + 1).trim();
+      if (leftPart && rightPart) {
+        title = leftPart;
+        org = rightPart;
+      }
+    }
     let name = title;
     let category: CertificateCategory = '';
     const catParen = title.match(/^(.+?)\s*\(([^()]+)\)$/);
@@ -1239,9 +1279,10 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       category,
       name,
       organization: org,
+      month: certMonth,
       year: yearMatch ? yearMatch[0] : '',
       credentialUrl: '',
-      detail: '',
+      detail: certDetailInline,
     };
 
     if (!entry.category) {
