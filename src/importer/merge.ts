@@ -90,10 +90,13 @@ export function applyImportedDraft(
     return {
       ...reviewed,
       version: 1,
+      cvMode: existing.cvMode ?? reviewed.cvMode ?? 'cads',
+      typography: existing.typography ?? reviewed.typography,
       isExample: false,
       education: includedEdu,
       noExperienceYet: includedExp.length === 0 ? reviewed.noExperienceYet : false,
       experience: includedExp,
+      noProjectsYet: includedProj.length === 0 ? Boolean(reviewed.noProjectsYet) : false,
       projects: includedProj,
       noCertificatesYet: includedCert.length === 0 ? reviewed.noCertificatesYet : false,
       certificates: includedCert,
@@ -106,6 +109,7 @@ export function applyImportedDraft(
             items: deduplicateSkills(cat.items),
           }))
           .filter((cat) => cat.items.length > 0),
+        personal: reviewed.skills.personal ?? [],
       },
       languages: includedLang,
       extracurriculars: includedExtra,
@@ -137,6 +141,7 @@ export function applyImportedDraft(
       linkedinUrl: fillStr(existing.contact.linkedinUrl, reviewed.contact.linkedinUrl),
       githubUrl: fillStr(existing.contact.githubUrl, reviewed.contact.githubUrl),
       portfolioUrl: fillStr(existing.contact.portfolioUrl, reviewed.contact.portfolioUrl),
+      behanceUrl: fillStr(existing.contact.behanceUrl ?? '', reviewed.contact.behanceUrl ?? ''),
       otherLinks: [
         ...(existing.contact.otherLinks ?? []),
         ...(reviewed.contact.otherLinks ?? []).filter(
@@ -182,6 +187,15 @@ export function applyImportedDraft(
         }
         return merged;
       })(),
+      personal: [
+        ...(existing.skills.personal ?? []),
+        ...(reviewed.skills.personal ?? []).filter(
+          (p) =>
+            !(existing.skills.personal ?? []).some(
+              (ex) => ex.name.trim().toLowerCase() === p.name.trim().toLowerCase(),
+            ),
+        ),
+      ],
     },
     languages: [...existing.languages, ...newLang],
     extracurriculars: [...existing.extracurriculars, ...newExtra],

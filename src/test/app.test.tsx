@@ -21,7 +21,7 @@ describe('ATS CV Builder UI workflows', () => {
     window.localStorage.setItem(FEEDBACK_UNLOCK_KEY, 'true');
   });
 
-  it('blocks feedback until actual CV data is entered and complete, then unlocks preview', async () => {
+  it('keeps live preview accessible while writing and keeps feedback optional after CV completion', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(<App />);
@@ -33,15 +33,17 @@ describe('ATS CV Builder UI workflows', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText(/Complete your CV first/i)).toBeInTheDocument();
 
-    // Example draft also cannot submit feedback until replaced with real student contact info
+    // Live preview is immediately visible without requiring feedback first
     await loadMohamedExample(user);
     const preview = screen.getByRole('article', { name: /CV live preview/i });
-    expect(within(preview).queryByText('Mohamed Ahmed')).not.toBeInTheDocument();
+    expect(within(preview).getByRole('button', { name: 'Mohamed Ahmed' })).toBeInTheDocument();
+
+    // Example draft cannot submit feedback until replaced with real student contact info
     await user.click(screen.getByRole('button', { name: /^Give Feedback$/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/Enter your own CV details first/i);
 
-    // Replace example name and email with real student details -> now CV is complete & ready
+    // Replace example name and email with real student details -> optional feedback modal opens
     const nameInput = screen.getByLabelText(/Full name/i);
     await user.clear(nameInput);
     await user.type(nameInput, 'Youssef Hassan');
@@ -49,15 +51,10 @@ describe('ATS CV Builder UI workflows', () => {
     await user.clear(emailInput);
     await user.type(emailInput, 'youssef.hassan@sutech.edu.eg');
 
-    expect(
-      within(preview).getByRole('button', { name: /Give Feedback to View CV/i }),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Give Feedback$/i }));
+    const dialog = screen.getByRole('dialog', { name: /Quick feedback|Share your feedback/i });
+    await user.click(within(dialog).getByRole('button', { name: /Submit Feedback/i }));
 
-    await user.click(within(preview).getByRole('button', { name: /Give Feedback to View CV/i }));
-    const dialog = screen.getByRole('dialog', { name: /Quick feedback to view & export your CV/i });
-    await user.click(within(dialog).getByRole('button', { name: /Submit Feedback & Unlock CV/i }));
-
-    // Now unlocked
     expect(within(preview).getByRole('button', { name: 'Youssef Hassan' })).toBeInTheDocument();
   });
 
@@ -123,11 +120,12 @@ describe('ATS CV Builder UI workflows', () => {
     expect(objArea).toHaveValue('Custom manual objective that must remain untouched.');
   });
 
-  it('preserves bullet text and immediately revalidates when Experience priority changes', async () => {
+  it('preserves bullet text and immediately revalidates when Experience priority changes in Custom mode', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await loadMohamedExample(user);
+    await user.click(screen.getByRole('button', { name: /^Custom Mode$/i }));
     // Trigger validation state once
     await clickExportPlainText(user);
 
@@ -181,6 +179,7 @@ describe('ATS CV Builder UI workflows', () => {
     render(<App />);
 
     await loadMohamedExample(user);
+    await user.click(screen.getByRole('button', { name: /^Custom Mode$/i }));
     await user.click(screen.getByRole('button', { name: /\+ Add New Section/i }));
 
     const titleInput = screen.getByLabelText(/Section title/i);

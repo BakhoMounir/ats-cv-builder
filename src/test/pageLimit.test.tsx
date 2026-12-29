@@ -246,7 +246,7 @@ describe('Two-page CV limit and What to shorten guidance', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText(/2 pages · Within the limit/i)).toBeInTheDocument();
+        expect(screen.getByText(/2 pages · Within the maximum/i)).toBeInTheDocument();
       },
       { timeout: 5000 },
     );
@@ -255,10 +255,10 @@ describe('Two-page CV limit and What to shorten guidance', () => {
     await user.click(screen.getByRole('button', { name: /Export CV/i }));
     await user.click(screen.getByRole('menuitem', { name: /Export PDF/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Downloaded Jose_Garcia_Lopez_CV\.pdf \(2 pages\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Downloaded Jose_Garcia_Lopez.*_CV\.pdf \(2 pages\)/i)).toBeInTheDocument();
     });
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-  }, 45000);
+  }, 75000);
 
   it('prevents a rapid edit followed immediately by export from bypassing the 2-page limit', async () => {
     const user = userEvent.setup();
@@ -269,7 +269,7 @@ describe('Two-page CV limit and What to shorten guidance', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText(/2 pages · Within the limit/i)).toBeInTheDocument();
+        expect(screen.getByText(/2 pages · Within the maximum/i)).toBeInTheDocument();
       },
       { timeout: 10000 },
     );

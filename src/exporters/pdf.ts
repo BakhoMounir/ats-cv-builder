@@ -77,7 +77,6 @@ const PAGE_HEIGHT = 841.89;
 const MARGIN_X = 42;
 const MARGIN_TOP = 38;
 const MARGIN_BOTTOM = 40;
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
 const COLOR_HEADING_INK = rgb(0.063, 0.141, 0.2); // #102433 deep navy-slate
 const COLOR_TEXT = rgb(0.122, 0.161, 0.216); // #1F2937 crisp dark slate
@@ -145,17 +144,21 @@ function collectAllStrings(cv: NormalizedCV): string[] {
       p.dateLabel,
       p.technologies ?? '',
       p.url ?? '',
+      p.portfolioUrl ?? '',
       ...p.bullets,
     ]),
     ...cv.certificates.flatMap((c) => [
       c.titleLine,
       c.organization,
+      c.dateLabel,
       c.year,
       c.detail ?? '',
+      c.competitiveScale ?? '',
       c.credentialUrl ?? '',
     ]),
     ...cv.skills.categories.flatMap((c) => [c.name, ...c.items]),
     ...cv.skills.technical,
+    ...cv.skills.personal.map((p) => p.name),
     ...cv.languages.flatMap((l) => [l.language, l.proficiency]),
     ...cv.extracurriculars.flatMap((ex) => [
       ex.role,
@@ -298,15 +301,37 @@ export async function generatePdf(
   const regular = await doc.embedFont(fontsBytes.regular, { subset: true });
   const bold = await doc.embedFont(fontsBytes.bold, { subset: true });
 
+  // Resolve CADS (20mm margins, 10.5–12pt body, black-on-white) vs Custom styling
+  const isCads = cv.cvMode === 'cads';
+  const marginX = isCads ? 56.69 : MARGIN_X; // 20mm = 56.69pt
+  const marginTop = isCads ? 54 : MARGIN_TOP;
+  const marginBottom = isCads ? 54 : MARGIN_BOTTOM;
+  const contentWidth = PAGE_WIDTH - marginX * 2;
+  const bodySize = isCads
+    ? Math.max(10.5, Math.min(12, cv.typography?.bodyFontSizePt ?? 11))
+    : BODY_SIZE;
+  const lineHeightBody = isCads ? Number((bodySize * 1.32).toFixed(2)) : LINE_HEIGHT_BODY;
+  const headingSize = isCads ? Number((bodySize + 1).toFixed(2)) : HEADING_SIZE;
+  const nameSize = isCads ? 18 : NAME_SIZE;
+  const roleSize = isCads ? Number((bodySize + 0.5).toFixed(2)) : ROLE_SIZE;
+  const contactSize = isCads ? Number((bodySize - 0.5).toFixed(2)) : CONTACT_SIZE;
+  const lineHeightContact = isCads ? Number((contactSize * 1.35).toFixed(2)) : LINE_HEIGHT_CONTACT;
+  const headingInk = isCads ? rgb(0, 0, 0) : COLOR_HEADING_INK;
+  const textInk = isCads ? rgb(0.07, 0.07, 0.07) : COLOR_TEXT;
+  const mutedInk = isCads ? rgb(0.22, 0.22, 0.22) : COLOR_MUTED;
+  const accentInk = isCads ? rgb(0, 0, 0) : COLOR_ACCENT;
+  const ruleInk = isCads ? rgb(0.28, 0.28, 0.28) : COLOR_RULE;
+  const linkInk = isCads ? rgb(0, 0, 0) : COLOR_LINK;
+
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let currentPageNumber = 1;
-  let y = PAGE_HEIGHT - MARGIN_TOP;
+  let y = PAGE_HEIGHT - marginTop;
   const layoutItems: PdfLayoutItem[] = [];
 
   const startNewPage = () => {
     page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     currentPageNumber += 1;
-    y = PAGE_HEIGHT - MARGIN_TOP;
+    y = PAGE_HEIGHT - marginTop;
   };
 
   const makeExcerpt = (text: string, maxLen = 78): string => {
@@ -315,7 +340,7 @@ export async function generatePdf(
   };
 
   const ensureSpace = (neededHeight: number) => {
-    if (y - neededHeight < MARGIN_BOTTOM) {
+    if (y - neededHeight < marginBottom) {
       startNewPage();
     }
   };
@@ -325,49 +350,49 @@ export async function generatePdf(
     font: PDFFont,
     size: number,
     lineHeight: number,
-    color = COLOR_TEXT,
+    color = textInk,
   ) => {
-    const lines = wrapText(text, font, size, CONTENT_WIDTH);
+    const lines = wrapText(text, font, size, contentWidth);
     for (const line of lines) {
       ensureSpace(lineHeight);
-      page.drawText(line, { x: MARGIN_X, y, size, font, color });
+      page.drawText(line, { x: marginX, y, size, font, color });
       y -= lineHeight;
     }
   };
 
-  const drawLinkLine = (label: string, urlText: string, href: string, xStart = MARGIN_X) => {
+  const drawLinkLine = (label: string, urlText: string, href: string, xStart = marginX) => {
     const prefix = `${label}: `;
-    const prefixWidth = regular.widthOfTextAtSize(prefix, BODY_SIZE);
-    const availableForUrl = CONTENT_WIDTH - (xStart - MARGIN_X) - prefixWidth;
+    const prefixWidth = regular.widthOfTextAtSize(prefix, bodySize);
+    const availableForUrl = contentWidth - (xStart - marginX) - prefixWidth;
 
-    if (regular.widthOfTextAtSize(urlText, BODY_SIZE) <= availableForUrl) {
-      ensureSpace(LINE_HEIGHT_BODY);
-      page.drawText(prefix, { x: xStart, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+    if (regular.widthOfTextAtSize(urlText, bodySize) <= availableForUrl) {
+      ensureSpace(lineHeightBody);
+      page.drawText(prefix, { x: xStart, y, size: bodySize, font: regular, color: textInk });
       const urlX = xStart + prefixWidth;
-      const urlWidth = regular.widthOfTextAtSize(urlText, BODY_SIZE);
-      page.drawText(urlText, { x: urlX, y, size: BODY_SIZE, font: regular, color: COLOR_LINK });
-      addUriAnnotation(doc, page, urlX, y, urlWidth, BODY_SIZE, href);
-      y -= LINE_HEIGHT_BODY;
+      const urlWidth = regular.widthOfTextAtSize(urlText, bodySize);
+      page.drawText(urlText, { x: urlX, y, size: bodySize, font: regular, color: linkInk });
+      addUriAnnotation(doc, page, urlX, y, urlWidth, bodySize, href);
+      y -= lineHeightBody;
       return;
     }
 
     // Wrap URL cleanly across multiple lines while keeping every segment clickable
-    const wrapped = wrapText(urlText, regular, BODY_SIZE, CONTENT_WIDTH - (xStart - MARGIN_X));
-    ensureSpace(LINE_HEIGHT_BODY * (wrapped.length + 1));
+    const wrapped = wrapText(urlText, regular, bodySize, contentWidth - (xStart - marginX));
+    ensureSpace(lineHeightBody * (wrapped.length + 1));
     page.drawText(prefix.trimEnd(), {
       x: xStart,
       y,
-      size: BODY_SIZE,
+      size: bodySize,
       font: regular,
-      color: COLOR_TEXT,
+      color: textInk,
     });
-    y -= LINE_HEIGHT_BODY;
+    y -= lineHeightBody;
     for (const seg of wrapped) {
-      ensureSpace(LINE_HEIGHT_BODY);
-      const segW = regular.widthOfTextAtSize(seg, BODY_SIZE);
-      page.drawText(seg, { x: xStart, y, size: BODY_SIZE, font: regular, color: COLOR_LINK });
-      addUriAnnotation(doc, page, xStart, y, segW, BODY_SIZE, href);
-      y -= LINE_HEIGHT_BODY;
+      ensureSpace(lineHeightBody);
+      const segW = regular.widthOfTextAtSize(seg, bodySize);
+      page.drawText(seg, { x: xStart, y, size: bodySize, font: regular, color: linkInk });
+      addUriAnnotation(doc, page, xStart, y, segW, bodySize, href);
+      y -= lineHeightBody;
     }
   };
 
@@ -380,28 +405,26 @@ export async function generatePdf(
       href?: string;
     }
 
-    // Build rows of centered link items that fit within CONTENT_WIDTH
     const rows: LinkSegment[][] = [];
     let currentRow: LinkSegment[] = [];
     let currentWidth = 0;
 
     const sepText = ' | ';
-    const sepWidth = regular.widthOfTextAtSize(sepText, CONTACT_SIZE);
+    const sepWidth = regular.widthOfTextAtSize(sepText, contactSize);
 
     for (const link of cv.contact.links) {
       const labelText = `${link.label}: `;
-      const labelW = regular.widthOfTextAtSize(labelText, CONTACT_SIZE);
-      const urlW = regular.widthOfTextAtSize(link.text, CONTACT_SIZE);
+      const labelW = regular.widthOfTextAtSize(labelText, contactSize);
+      const urlW = regular.widthOfTextAtSize(link.text, contactSize);
       const itemW = labelW + urlW;
 
-      if (itemW > CONTENT_WIDTH) {
+      if (itemW > contentWidth) {
         if (currentRow.length > 0) {
           rows.push(currentRow);
           currentRow = [];
           currentWidth = 0;
         }
-        // Long URL gets its own wrapped lines
-        const wrappedUrl = wrapText(link.text, regular, CONTACT_SIZE, CONTENT_WIDTH);
+        const wrappedUrl = wrapText(link.text, regular, contactSize, contentWidth);
         rows.push([{ kind: 'label', text: labelText.trimEnd() }]);
         for (const seg of wrappedUrl) {
           rows.push([{ kind: 'url', text: seg, href: link.url }]);
@@ -410,7 +433,7 @@ export async function generatePdf(
       }
 
       const needed = currentRow.length > 0 ? sepWidth + itemW : itemW;
-      if (currentRow.length > 0 && currentWidth + needed > CONTENT_WIDTH) {
+      if (currentRow.length > 0 && currentWidth + needed > contentWidth) {
         rows.push(currentRow);
         currentRow = [];
         currentWidth = 0;
@@ -430,109 +453,101 @@ export async function generatePdf(
     }
 
     for (const row of rows) {
-      ensureSpace(LINE_HEIGHT_CONTACT);
-      let x = MARGIN_X;
+      ensureSpace(lineHeightContact);
+      let x = marginX;
       for (const seg of row) {
-        const w = regular.widthOfTextAtSize(seg.text, CONTACT_SIZE);
-        const color = seg.kind === 'url' ? COLOR_LINK : COLOR_MUTED;
-        page.drawText(seg.text, { x, y, size: CONTACT_SIZE, font: regular, color });
+        const w = regular.widthOfTextAtSize(seg.text, contactSize);
+        const color = seg.kind === 'url' ? linkInk : mutedInk;
+        page.drawText(seg.text, { x, y, size: contactSize, font: regular, color });
         if (seg.kind === 'url' && seg.href) {
-          addUriAnnotation(doc, page, x, y, w, CONTACT_SIZE, seg.href);
+          addUriAnnotation(doc, page, x, y, w, contactSize, seg.href);
         }
         x += w;
       }
-      y -= LINE_HEIGHT_CONTACT;
+      y -= lineHeightContact;
     }
   };
 
   const drawSectionHeading = (title: string) => {
-    // Keep heading together with at least the start of the first entry
     ensureSpace(54);
     y -= 7;
     const upper = title.toUpperCase();
     page.drawText(upper, {
-      x: MARGIN_X,
+      x: marginX,
       y,
-      size: HEADING_SIZE,
+      size: headingSize,
       font: bold,
-      color: COLOR_ACCENT,
+      color: accentInk,
     });
-    const headingW = bold.widthOfTextAtSize(upper, HEADING_SIZE);
-    const ruleStartX = MARGIN_X + headingW + 8;
-    if (ruleStartX < PAGE_WIDTH - MARGIN_X) {
-      const ruleY = y + HEADING_SIZE * 0.34;
+    const headingW = bold.widthOfTextAtSize(upper, headingSize);
+    const ruleStartX = marginX + headingW + 8;
+    if (ruleStartX < PAGE_WIDTH - marginX) {
+      const ruleY = y + headingSize * 0.34;
       page.drawLine({
         start: { x: ruleStartX, y: ruleY },
-        end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+        end: { x: PAGE_WIDTH - marginX, y: ruleY },
         thickness: 0.7,
-        color: COLOR_RULE,
+        color: ruleInk,
       });
     }
-    y -= 14;
+    y -= Math.max(14, Math.round(lineHeightBody + 1));
   };
 
-  /**
-   * Draws an entry header in exact logical reading order:
-   * Title -> Organization/Institution -> Date.
-   * Uses inline separator instead of a wide right-column gap so PDF text extractors
-   * and ATS parsers never reorder dates as a separate column.
-   */
   const drawEntryHeader = (
     titlePart: string,
     orgPart: string,
     datePart: string,
-    minFollowHeight = LINE_HEIGHT_BODY,
+    minFollowHeight = lineHeightBody,
   ) => {
-    ensureSpace(LINE_HEIGHT_BODY + minFollowHeight + 4);
+    ensureSpace(lineHeightBody + minFollowHeight + 4);
     const sepOrg = titlePart && orgPart ? ' — ' : '';
     const sepDate = (titlePart || orgPart) && datePart ? ' | ' : '';
 
-    const titleW = titlePart ? bold.widthOfTextAtSize(titlePart, BODY_SIZE) : 0;
-    const sepOrgW = sepOrg ? regular.widthOfTextAtSize(sepOrg, BODY_SIZE) : 0;
-    const orgW = orgPart ? regular.widthOfTextAtSize(orgPart, BODY_SIZE) : 0;
-    const sepDateW = sepDate ? regular.widthOfTextAtSize(sepDate, BODY_SIZE) : 0;
-    const dateW = datePart ? regular.widthOfTextAtSize(datePart, BODY_SIZE) : 0;
+    const titleW = titlePart ? bold.widthOfTextAtSize(titlePart, bodySize) : 0;
+    const sepOrgW = sepOrg ? regular.widthOfTextAtSize(sepOrg, bodySize) : 0;
+    const orgW = orgPart ? regular.widthOfTextAtSize(orgPart, bodySize) : 0;
+    const sepDateW = sepDate ? regular.widthOfTextAtSize(sepDate, bodySize) : 0;
+    const dateW = datePart ? regular.widthOfTextAtSize(datePart, bodySize) : 0;
     const totalW = titleW + sepOrgW + orgW + sepDateW + dateW;
 
-    if (totalW <= CONTENT_WIDTH) {
-      let x = MARGIN_X;
+    if (totalW <= contentWidth) {
+      let x = marginX;
       if (titlePart) {
-        page.drawText(titlePart, { x, y, size: BODY_SIZE, font: bold, color: COLOR_HEADING_INK });
+        page.drawText(titlePart, { x, y, size: bodySize, font: bold, color: headingInk });
         x += titleW;
       }
       if (sepOrg) {
-        page.drawText(sepOrg, { x, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+        page.drawText(sepOrg, { x, y, size: bodySize, font: regular, color: textInk });
         x += sepOrgW;
       }
       if (orgPart) {
-        page.drawText(orgPart, { x, y, size: BODY_SIZE, font: regular, color: COLOR_TEXT });
+        page.drawText(orgPart, { x, y, size: bodySize, font: regular, color: textInk });
         x += orgW;
       }
       if (sepDate) {
-        page.drawText(sepDate, { x, y, size: BODY_SIZE, font: regular, color: COLOR_MUTED });
+        page.drawText(sepDate, { x, y, size: bodySize, font: regular, color: mutedInk });
         x += sepDateW;
       }
       if (datePart) {
-        page.drawText(datePart, { x, y, size: BODY_SIZE, font: regular, color: COLOR_MUTED });
+        page.drawText(datePart, { x, y, size: bodySize, font: regular, color: mutedInk });
       }
-      y -= LINE_HEIGHT_BODY;
+      y -= lineHeightBody;
       return;
     }
 
-    // Wrapped fallback preserving strict Title -> Organization -> Date reading order
     const combinedLeft = [titlePart, orgPart].filter(Boolean).join(' — ');
-    const leftLines = wrapText(combinedLeft, bold, BODY_SIZE, CONTENT_WIDTH);
+    const leftLines = wrapText(combinedLeft, bold, bodySize, contentWidth);
     for (const line of leftLines) {
-      ensureSpace(LINE_HEIGHT_BODY);
-      page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_HEADING_INK });
-      y -= LINE_HEIGHT_BODY;
+      ensureSpace(lineHeightBody);
+      page.drawText(line, { x: marginX, y, size: bodySize, font: bold, color: headingInk });
+      y -= lineHeightBody;
     }
     if (datePart) {
-      const dateLines = wrapText(datePart, regular, BODY_SIZE, CONTENT_WIDTH);
+      const dateLines = wrapText(datePart, regular, bodySize, contentWidth);
       for (const line of dateLines) {
-        ensureSpace(LINE_HEIGHT_BODY);
-        page.drawText(line, { x: MARGIN_X, y, size: BODY_SIZE, font: regular, color: COLOR_MUTED });
-        y -= LINE_HEIGHT_BODY;
+        ensureSpace(lineHeightBody);
+        page.drawText(line, { x: marginX, y, size: bodySize, font: regular, color: mutedInk });
+        y -= lineHeightBody;
       }
     }
   };
@@ -576,43 +591,42 @@ export async function generatePdf(
     }
   };
 
-  const drawParagraph = (text: string, font: PDFFont = regular, color = COLOR_TEXT) => {
-    const lines = wrapText(text, font, BODY_SIZE, CONTENT_WIDTH);
+  const drawParagraph = (text: string, font: PDFFont = regular, color = textInk) => {
+    const lines = wrapText(text, font, bodySize, contentWidth);
     let startPage = currentPageNumber;
     let started = false;
     lines.forEach((line, idx) => {
-      ensureSpace(LINE_HEIGHT_BODY);
+      ensureSpace(lineHeightBody);
       if (!started) {
         startPage = currentPageNumber;
         started = true;
       }
-      drawJustifiedLine(line, MARGIN_X, CONTENT_WIDTH, font, BODY_SIZE, color, idx === lines.length - 1);
-      y -= LINE_HEIGHT_BODY;
+      drawJustifiedLine(line, marginX, contentWidth, font, bodySize, color, idx === lines.length - 1);
+      y -= lineHeightBody;
     });
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
   const drawLabeledLine = (label: string, value: string, separator = ': ', extraGap = 0) => {
     const prefix = `${label}${separator}`;
-    const prefixW = bold.widthOfTextAtSize(prefix, BODY_SIZE) + extraGap;
-    const firstLineMaxW = Math.max(40, CONTENT_WIDTH - prefixW);
+    const prefixW = bold.widthOfTextAtSize(prefix, bodySize) + extraGap;
+    const firstLineMaxW = Math.max(40, contentWidth - prefixW);
 
-    // Wrap value accounting for the bold prefix on line 0
     const words = value.trim().split(/\s+/).filter(Boolean);
     const lines: string[] = [];
     let currentLine = '';
     let isFirstLine = true;
 
     for (const word of words) {
-      const limit = isFirstLine ? firstLineMaxW : CONTENT_WIDTH;
-      const wordW = regular.widthOfTextAtSize(word, BODY_SIZE);
+      const limit = isFirstLine ? firstLineMaxW : contentWidth;
+      const wordW = regular.widthOfTextAtSize(word, bodySize);
       if (wordW > limit) {
         if (currentLine) {
           lines.push(currentLine);
           currentLine = '';
           isFirstLine = false;
         }
-        const broken = breakLongToken(word, regular, BODY_SIZE, isFirstLine ? firstLineMaxW : CONTENT_WIDTH);
+        const broken = breakLongToken(word, regular, bodySize, isFirstLine ? firstLineMaxW : contentWidth);
         for (let i = 0; i < broken.length; i += 1) {
           if (i < broken.length - 1) {
             lines.push(broken[i]);
@@ -625,7 +639,7 @@ export async function generatePdf(
       }
 
       const candidate = currentLine ? `${currentLine} ${word}` : word;
-      if (regular.widthOfTextAtSize(candidate, BODY_SIZE) <= limit) {
+      if (regular.widthOfTextAtSize(candidate, bodySize) <= limit) {
         currentLine = candidate;
       } else {
         lines.push(currentLine);
@@ -640,73 +654,73 @@ export async function generatePdf(
     let startPage = currentPageNumber;
     let started = false;
     lines.forEach((line, index) => {
-      ensureSpace(LINE_HEIGHT_BODY);
+      ensureSpace(lineHeightBody);
       if (!started) {
         startPage = currentPageNumber;
         started = true;
       }
       const isLast = index === lines.length - 1;
       if (index === 0) {
-        page.drawText(prefix, { x: MARGIN_X, y, size: BODY_SIZE, font: bold, color: COLOR_TEXT });
+        page.drawText(prefix, { x: marginX, y, size: bodySize, font: bold, color: headingInk });
         if (line) {
           drawJustifiedLine(
             line,
-            MARGIN_X + prefixW,
-            CONTENT_WIDTH - prefixW,
+            marginX + prefixW,
+            contentWidth - prefixW,
             regular,
-            BODY_SIZE,
-            COLOR_TEXT,
+            bodySize,
+            textInk,
             isLast,
           );
         }
       } else {
-        drawJustifiedLine(line, MARGIN_X, CONTENT_WIDTH, regular, BODY_SIZE, COLOR_TEXT, isLast);
+        drawJustifiedLine(line, marginX, contentWidth, regular, bodySize, textInk, isLast);
       }
-      y -= LINE_HEIGHT_BODY;
+      y -= lineHeightBody;
     });
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
   const drawBullet = (text: string) => {
-    const bulletWidth = CONTENT_WIDTH - BULLET_INDENT;
-    const lines = wrapText(text, regular, BODY_SIZE, bulletWidth);
+    const bulletWidth = contentWidth - BULLET_INDENT;
+    const lines = wrapText(text, regular, bodySize, bulletWidth);
     let startPage = currentPageNumber;
     let started = false;
     lines.forEach((line, idx) => {
-      ensureSpace(LINE_HEIGHT_BODY);
+      ensureSpace(lineHeightBody);
       if (!started) {
         startPage = currentPageNumber;
         started = true;
       }
       if (idx === 0) {
-        page.drawText('•', { x: MARGIN_X + 2, y, size: BODY_SIZE, font: bold, color: COLOR_ACCENT });
+        page.drawText('•', { x: marginX + 2, y, size: bodySize, font: bold, color: accentInk });
       }
       drawJustifiedLine(
         line,
-        MARGIN_X + BULLET_INDENT,
+        marginX + BULLET_INDENT,
         bulletWidth,
         regular,
-        BODY_SIZE,
-        COLOR_TEXT,
+        bodySize,
+        textInk,
         idx === lines.length - 1,
       );
-      y -= LINE_HEIGHT_BODY;
+      y -= lineHeightBody;
     });
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
-  // 1. Contact Header (Left-aligned modern style matching reference)
+  // 1. Contact Header (in main body)
   if (cv.contact.fullName) {
-    drawHeaderLines(cv.contact.fullName, bold, NAME_SIZE, 23, COLOR_HEADING_INK);
+    drawHeaderLines(cv.contact.fullName, bold, nameSize, nameSize + 4, headingInk);
   }
   if (cv.contact.targetRole) {
-    drawHeaderLines(cv.contact.targetRole, bold, ROLE_SIZE, 14.5, COLOR_ACCENT);
+    drawHeaderLines(cv.contact.targetRole, bold, roleSize, roleSize + 4, accentInk);
   }
   const contactLine = [cv.contact.location, cv.contact.email, cv.contact.phone]
     .filter(Boolean)
     .join(' | ');
   if (contactLine) {
-    drawHeaderLines(contactLine, regular, CONTACT_SIZE, LINE_HEIGHT_CONTACT, COLOR_TEXT);
+    drawHeaderLines(contactLine, regular, contactSize, lineHeightContact, textInk);
   }
   drawCenteredContactLinks();
   y -= 5;
@@ -714,9 +728,9 @@ export async function generatePdf(
   const customById = new Map(cv.customSections.map((s) => [s.id, s]));
 
   for (const sectionKey of cv.sectionOrder) {
-  // 2. Career Objective
+  // 2. Profile / Career Objective
   if (sectionKey === 'objective' && cv.objective) {
-    drawSectionHeading('Career Objective');
+    drawSectionHeading(isCads ? 'Profile' : 'Career Objective');
     const metrics = drawParagraph(cv.objective);
     layoutItems.push({
       id: 'objective',
@@ -761,7 +775,7 @@ export async function generatePdf(
         });
       }
       if (edu.academicActivities) {
-        const m = drawLabeledLine('Academic Activities', edu.academicActivities);
+        const m = drawLabeledLine('Activities', edu.academicActivities);
         totalLines += m.lineCount;
         layoutItems.push({
           id: `edu-${edu.id}-activities`,
@@ -791,6 +805,30 @@ export async function generatePdf(
         excerpt: makeExcerpt([edu.degreeName, edu.universityName].filter(Boolean).join(' — ')),
       });
     });
+    if (isCads && cv.extracurriculars.length > 0) {
+      cv.extracurriculars.forEach((extra, idx) => {
+        const left = [extra.role, extra.organization].filter(Boolean).join(', ');
+        const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
+        const summary = extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
+        const text = `${header}${summary}`.trim();
+        if (text) {
+          const m = drawLabeledLine('Activities', text);
+          layoutItems.push({
+            id: `edu-extra-${extra.id}`,
+            fieldId: `extracurricular-${idx}-role`,
+            section: 'extracurriculars',
+            entryId: extra.id,
+            entryIndex: idx,
+            entryTitle: extra.role || extra.organization,
+            kind: 'activities',
+            startPage: m.startPage,
+            endPage: m.endPage,
+            lineCount: m.lineCount,
+            excerpt: makeExcerpt(text),
+          });
+        }
+      });
+    }
     y -= 2;
   }
 
@@ -853,6 +891,10 @@ export async function generatePdf(
         drawLinkLine('Link', proj.url, proj.url);
         totalLines += 1;
       }
+      if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
+        drawLinkLine('Repository / Portfolio', proj.portfolioUrl, proj.portfolioUrl);
+        totalLines += 1;
+      }
       proj.bullets.forEach((bullet, bIdx) => {
         const m = drawBullet(bullet);
         totalLines += m.lineCount;
@@ -890,14 +932,15 @@ export async function generatePdf(
 
   // 6. Certificates and Awards
   if (sectionKey === 'certificates' && cv.certificates.length > 0) {
-    drawSectionHeading('Certificates and Awards');
+    drawSectionHeading('Certificates and awards');
     cv.certificates.forEach((cert, idx) => {
       if (idx > 0) y -= 4;
       const entryStartPage = currentPageNumber;
-      drawEntryHeader(cert.titleLine, cert.organization, cert.year, 0);
+      drawEntryHeader(cert.titleLine, cert.organization, cert.dateLabel || cert.year, 0);
       let totalLines = 1;
-      if (cert.detail) {
-        const m = drawParagraph(cert.detail, regular, COLOR_MUTED);
+      const combinedDetail = [cert.detail, cert.competitiveScale].filter(Boolean).join(' · ');
+      if (combinedDetail) {
+        const m = drawParagraph(combinedDetail, regular, mutedInk);
         totalLines += m.lineCount;
       }
       if (cert.credentialUrl) {
@@ -921,13 +964,34 @@ export async function generatePdf(
     y -= 2;
   }
 
-  // 7. Technical Skills
+  // 7. Skills (3 lines in CADS mode: Technical, Languages, Personal)
   if (
     sectionKey === 'skills' &&
-    (cv.skills.categories.length > 0 || cv.skills.technical.length > 0)
+    (cv.skills.categories.length > 0 ||
+      cv.skills.technical.length > 0 ||
+      (isCads && (cv.languages.length > 0 || cv.skills.personal.length > 0)))
   ) {
-    drawSectionHeading('Technical Skills');
-    if (cv.skills.categories.length > 0) {
+    drawSectionHeading(isCads ? 'Skills' : 'Technical Skills');
+    if (isCads) {
+      const allTechnical = [
+        ...cv.skills.categories.flatMap((c) => c.items),
+        ...cv.skills.technical,
+      ];
+      if (allTechnical.length > 0) {
+        const joined = allTechnical.join(', ');
+        const m = drawLabeledLine('Technical', joined);
+        layoutItems.push({
+          id: 'skills-technical',
+          fieldId: cv.skills.categories.length > 0 ? 'skills-category-0-items' : 'skills-technical-input',
+          section: 'skills',
+          kind: 'skills',
+          startPage: m.startPage,
+          endPage: m.endPage,
+          lineCount: m.lineCount,
+          excerpt: makeExcerpt(joined),
+        });
+      }
+    } else if (cv.skills.categories.length > 0) {
       cv.skills.categories.forEach((cat, idx) => {
         const joined = cat.items.join(', ');
         const m = cat.name
@@ -963,8 +1027,8 @@ export async function generatePdf(
           excerpt: makeExcerpt(joined),
         });
       }
-    } else {
-      const m = drawLabeledLine('Technical Skills', cv.skills.technical.join(', '));
+    } else if (cv.skills.technical.length > 0) {
+      const m = drawLabeledLine('Technical', cv.skills.technical.join(', '));
       layoutItems.push({
         id: 'skills-technical',
         fieldId: 'skills-technical-input',
@@ -974,6 +1038,36 @@ export async function generatePdf(
         endPage: m.endPage,
         lineCount: m.lineCount,
         excerpt: makeExcerpt(cv.skills.technical.join(', ')),
+      });
+    }
+    if (isCads && cv.languages.length > 0) {
+      const langText = cv.languages
+        .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+        .join(', ');
+      const m = drawLabeledLine('Languages', langText);
+      layoutItems.push({
+        id: 'languages',
+        fieldId: 'language-0-language',
+        section: 'languages',
+        kind: 'languages',
+        startPage: m.startPage,
+        endPage: m.endPage,
+        lineCount: m.lineCount,
+        excerpt: makeExcerpt(langText),
+      });
+    }
+    if (isCads && cv.skills.personal.length > 0) {
+      const pText = cv.skills.personal.map((p) => p.name).join(', ');
+      const m = drawLabeledLine('Personal', pText);
+      layoutItems.push({
+        id: 'skills-personal',
+        fieldId: 'skills-personal-add',
+        section: 'skills',
+        kind: 'skills',
+        startPage: m.startPage,
+        endPage: m.endPage,
+        lineCount: m.lineCount,
+        excerpt: makeExcerpt(pText),
       });
     }
     y -= 2;

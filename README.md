@@ -47,12 +47,13 @@ flowchart LR
 
 | Feature | What It Does |
 | --- | --- |
-| **3 Synchronized Exports** | Generates **A4 PDF** (selectable text, bundled Liberation Sans fonts, clickable HTTPS links), **Word `.docx`** (native headings, native bullet lists, zero tables/text boxes), and **UTF-8 `.txt`** from one normalized model. |
-| **Real A4 2-Page Enforcement** | Measures length with the actual A4 PDF renderer. Allows 1–2 pages, blocks 3+ page exports, and opens a **"What to Shorten"** panel with jump-to-field links pointing to overflow bullets. |
-| **100% Local CV Import** | Imports `.pdf` (PDF.js), `.docx` (JSZip XML), `.md` (`cv-revised.md`), `.txt`, or **Paste CV text** locally in the browser with editable review, `"Needs review"` flags, unmapped text viewer, and **Fill** vs **Replace** merge modes. |
-| **Overleaf-Style Click-to-Edit** | Click your name, contact links, bullets, education, projects, or skills directly in the live CV preview to scroll to and highlight the matching form input. |
-| **Built-In Writing Guidance** | Guided Career Objective builder, vague-phrase suggestions, key (3–5 bullets) vs. supporting (1–2 bullets) experience counts, GPA visibility rules (`>= 3.00` shown with original scale), and optional extra links (Google Scholar, Kaggle, ORCID, etc.). |
-| **SUTECH Theme & Examples** | Dark mode by default with light mode toggle, SUTECH color palette, keyboard-accessible reordering, and 3 generic student example presets. |
+| **Two CV Modes (CADS & Custom)** | **CADS Student Mode (Default)** enforces the SUTech CADS Student Toolkit structure (*Profile, Education, Experience, Projects, Certificates and awards, Skills*), 20 mm margins, 11 pt default (10.5–12 pt selectable) black-on-white ATS layout, and reverse chronological sorting. **Custom Mode** unlocks custom sections with `↑`/`↓` placement arrows, standalone Languages/Extracurriculars, and custom ordering—switching modes never deletes data. |
+| **3 Synchronized Exports + CADS Naming** | Generates **A4 PDF** (selectable text, bundled Liberation Sans fonts, clickable HTTPS links), **Word `.docx`** (Arial/Calibri, native headings & bullet lists, zero tables/text boxes), and **UTF-8 `.txt`** with default `Firstname_Lastname_Programme_CV` filenames and an **ATS Plain-Text Preview** + local PDF extraction check. |
+| **Real A4 2-Page Enforcement** | Measures length with the actual A4 PDF renderer: **Green** (1 page recommended), **Amber** (2 pages — consider shortening to 1 page), **Red** (3+ pages — export blocked with **"What to Shorten"** jump-to-field advice). |
+| **Intelligent Bullet Review & Job Tailoring** | Local heuristic bullet reviewer (CADS formula: *action verb + task + tool/method + result* + tense check) and an optional **Job Description Tailoring** panel showing keyword coverage %, missing technical terms (`C++`, `CI/CD`, `AutoCAD`, `SolidWorks`, `Power BI`, etc.), and an in-editor frequency chart. |
+| **Review Before Export Checklist** | Separates automatic checks (page count, placeholders, coursework 4–6 counter, email/phone hygiene, duplicates, personal skills evidence) from manual confirmation items, with optional links to Jobscan, Resume Worded, WordClouds, and SUTech CADS support (`CADS@sut.edu.eg`, Room 206). |
+| **100% Local CV Import & Click-to-Edit** | Imports `.pdf`, `.docx`, `.md` (`cv-revised.md`), `.txt`, or pasted text locally in the browser; click any element in the live A4 preview to jump straight to its editor field. |
+| **6 Multi-Discipline Examples & Themes** | Dark mode by default with light mode toggle, SUTECH + IEEE SUTECH branding, and 6 sample CVs spanning AI & Data Science, Software Engineering, Electrical Engineering, Mechanical Engineering, Design, and Data Analytics. |
 
 ---
 
@@ -150,6 +151,7 @@ The repository ships with [`.github/workflows/deploy.yml`](.github/workflows/dep
 
 ---
 
-## Bundled Fonts & Licensing
+## Bundled Fonts, Compliance & Licensing
 
-This project bundles `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf`, and `LiberationSans-Italic.ttf` under the **SIL Open Font License 1.1** (see [`src/assets/fonts/OFL-Liberation.txt`](src/assets/fonts/OFL-Liberation.txt)).
+- **CADS Compliance & QA:** See [`CADS_COMPLIANCE.md`](CADS_COMPLIANCE.md) for the full requirement traceability matrix and [`TEST_REPORT.md`](TEST_REPORT.md) for automated verification results. *(Aligned with the SUTech CADS Student Toolkit; not officially certified or endorsed by CADS.)*
+- **Fonts:** This project bundles `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf`, and `LiberationSans-Italic.ttf` under the **SIL Open Font License 1.1** (see [`src/assets/fonts/OFL-Liberation.txt`](src/assets/fonts/OFL-Liberation.txt)).

@@ -1,4 +1,7 @@
-import { MAX_CV_PAGES } from '../exporters/pdf';
+import { useMemo, useState } from 'react';
+import { generatePdf, MAX_CV_PAGES } from '../exporters/pdf';
+import { generatePlainText } from '../exporters/txt';
+import { extractFromPdfBytes } from '../importer/extractors';
 import type { ShortenSuggestion } from '../model/shortenAdvice';
 import type { NormalizedCV } from '../model/types';
 import { ShortenPanel } from './ShortenPanel';
@@ -25,13 +28,53 @@ export function CvPreview({
   pdfPageError,
   shortenSuggestions,
   isDraftValid,
-  remainingRequiredCount,
-  isCvReadyForFeedback,
   isExample,
-  isCvUnlocked,
-  onRequestFeedback,
   onJumpToField,
 }: CvPreviewProps) {
+  const [previewTab, setPreviewTab] = useState<'formatted' | 'ats-text'>('formatted');
+  const [extractCheckMsg, setExtractCheckMsg] = useState<string | null>(null);
+  const [isVerifyingPdf, setIsVerifyingPdf] = useState(false);
+
+  const isCads = cv.cvMode === 'cads';
+  const plainTextPreview = useMemo(() => generatePlainText(cv), [cv]);
+
+  const handleRunLocalPdfCheck = async () => {
+    setIsVerifyingPdf(true);
+    setExtractCheckMsg(null);
+    try {
+      const pdfRes = await generatePdf(cv);
+      const extracted = await extractFromPdfBytes(pdfRes.bytes);
+      const extractedNorm = extracted.lines
+        .map((l) => l.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      const expectedTokens = [
+        cv.contact.fullName,
+        cv.contact.email,
+        cv.education[0]?.universityName,
+        cv.projects[0]?.title,
+      ].filter((t): t is string => Boolean(t && t.trim()));
+
+      const missing = expectedTokens.filter((tok) => !extractedNorm.includes(tok.toLowerCase()));
+      if (missing.length === 0) {
+        setExtractCheckMsg(
+          `✓ Local PDF copy-paste check passed (${pdfRes.pageCount} ${pdfRes.pageCount === 1 ? 'page' : 'pages'}, ${extracted.lines.length} readable lines extracted in order).`,
+        );
+      } else {
+        setExtractCheckMsg(
+          `Warning: Extracted PDF text was missing expected text: ${missing.join(', ')}.`,
+        );
+      }
+    } catch (err: unknown) {
+      setExtractCheckMsg(
+        err instanceof Error ? err.message : 'Could not run local PDF extraction check.',
+      );
+    } finally {
+      setIsVerifyingPdf(false);
+    }
+  };
   const hasAnyContent =
     Boolean(cv.contact.fullName) ||
     Boolean(cv.contact.targetRole) ||
@@ -76,6 +119,7 @@ export function CvPreview({
     if (label === 'LinkedIn') return 'contact-linkedinUrl';
     if (label === 'GitHub') return 'contact-githubUrl';
     if (label === 'Portfolio') return 'contact-portfolioUrl';
+    if (label === 'Behance') return 'contact-behanceUrl';
     const fieldId = `contact-otherLink-${otherLinkCounter}-url`;
     otherLinkCounter += 1;
     return fieldId;
@@ -85,7 +129,29 @@ export function CvPreview({
     <div className="preview-pane-inner">
       <div className="preview-meta-bar" aria-live="polite">
         <div className="preview-meta-left">
-          <span className="preview-meta-title">Live ATS Preview (A4) · Click any part to edit</span>
+          <span className="preview-meta-title">
+            {isCads ? 'CADS ATS Preview (A4)' : 'Custom Preview (A4)'} · Click any part to edit
+          </span>
+          <div className="preview-tab-switch" role="tablist" aria-label="Preview format">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={previewTab === 'formatted'}
+              className={`btn btn-small ${previewTab === 'formatted' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setPreviewTab('formatted')}
+            >
+              Formatted A4
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={previewTab === 'ats-text'}
+              className={`btn btn-small ${previewTab === 'ats-text' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setPreviewTab('ats-text')}
+            >
+              ATS Plain Text
+            </button>
+          </div>
           {isExample && (
             <span className="example-pill">Example draft (demo contact &amp; sample dates)</span>
           )}
@@ -98,15 +164,15 @@ export function CvPreview({
           ) : pdfPageCount !== null ? (
             pdfPageCount === 1 ? (
               <span className="page-count-badge is-valid">
-                1 page · {isDraftValid ? 'Ready to export' : 'Recommended length'}
+                1 page · Recommended length for a student CV.{isDraftValid ? ' Ready to export.' : ''}
               </span>
             ) : pdfPageCount === MAX_CV_PAGES ? (
-              <span className="page-count-badge is-valid">
-                2 pages · Within the limit.{isDraftValid ? ' Ready to export.' : ''}
+              <span className="page-count-badge is-amber">
+                2 pages · Within the maximum. Consider shortening your CV to one page.
               </span>
             ) : (
               <span className="page-count-badge is-error">
-                Your CV is {pdfPageCount} pages. Shorten it to 2 pages or fewer to export.
+                {pdfPageCount} pages · Your CV exceeds the two-page maximum.
               </span>
             )
           ) : (
@@ -125,64 +191,44 @@ export function CvPreview({
         />
       )}
 
-      <article className="cv-sheet" aria-label="CV live preview">
-        {!isCvUnlocked ? (
-          <div className="cv-sheet-locked">
-            {isExample ? (
-              <>
-                <h2>Enter your own CV details first</h2>
-                <p>
-                  You currently have a demo example loaded. Replace the example name and email with
-                  your real details—once your own CV is complete, quick feedback will unlock your
-                  preview and downloads.
-                </p>
-                <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
-                  Edit My Contact Details
-                </button>
-              </>
-            ) : remainingRequiredCount > 0 ? (
-              <>
-                <h2>Complete your CV to unlock preview &amp; export</h2>
-                <p>
-                  Fill in the remaining <strong>{remainingRequiredCount}</strong> required{' '}
-                  {remainingRequiredCount === 1 ? 'item' : 'items'} in the editor. Once your CV is
-                  done, you’ll share 10-second anonymous feedback to view and download it.
-                </p>
-                <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
-                  Go to Next Required Field
-                </button>
-              </>
-            ) : pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES ? (
-              <>
-                <h2>Shorten your CV to 2 pages first</h2>
-                <p>
-                  Your CV is currently {pdfPageCount} pages. Use the suggestions above to bring it
-                  within 2 pages, then share quick feedback to view and download it.
-                </p>
-                <button type="button" className="btn btn-primary" onClick={onRequestFeedback}>
-                  Review What to Shorten
-                </button>
-              </>
-            ) : (
-              <>
-                <h2>Your CV is ready! Share quick feedback to view &amp; export</h2>
-                <p>
-                  All required sections are complete. Take 10 seconds to share quick anonymous
-                  feedback—your live CV preview and PDF, Word, and plain-text downloads unlock
-                  immediately.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!isCvReadyForFeedback}
-                  onClick={onRequestFeedback}
-                >
-                  Give Feedback to View CV
-                </button>
-              </>
-            )}
+      {previewTab === 'ats-text' ? (
+        <div className="ats-text-preview-box" aria-label="ATS plain-text reading order preview">
+          <div className="ats-text-preview-bar">
+            <span>Exact ATS plain-text reading order</span>
+            <button
+              type="button"
+              className="btn btn-small btn-secondary"
+              disabled={!hasAnyContent || isVerifyingPdf}
+              onClick={() => void handleRunLocalPdfCheck()}
+            >
+              {isVerifyingPdf ? 'Extracting PDF…' : 'Verify Local PDF Extraction'}
+            </button>
           </div>
-        ) : !hasAnyContent ? (
+          {extractCheckMsg && (
+            <p className="field-hint" role="status">
+              {extractCheckMsg}
+            </p>
+          )}
+          <pre className="ats-text-pre">
+            {hasAnyContent
+              ? plainTextPreview
+              : 'Start filling out the editor to inspect the ATS plain-text reading order.'}
+          </pre>
+        </div>
+      ) : (
+      <article
+        className={`cv-sheet ${isCads ? 'cv-sheet-cads' : ''}`}
+        style={
+          isCads
+            ? {
+                fontFamily: `${cv.typography.fontFamily}, 'Liberation Sans', sans-serif`,
+                fontSize: `${cv.typography.bodyFontSizePt}pt`,
+              }
+            : undefined
+        }
+        aria-label="CV live preview"
+      >
+        {!hasAnyContent ? (
           <div className="cv-sheet-empty">
             <p>Start filling out the form or click “Load Example” to preview your CV here.</p>
           </div>
@@ -242,9 +288,13 @@ export function CvPreview({
               if (sectionKey === 'objective') {
                 return cv.objective ? (
                   <section key="objective" className="cv-section">
-                    <h2 className="cv-section-heading">Career Objective</h2>
+                    <h2 className="cv-section-heading">
+                      {isCads ? 'Profile' : 'Career Objective'}
+                    </h2>
                     <p className="cv-body-text">
-                      <span {...jumpProps('objective-text', 'Career Objective')}>{cv.objective}</span>
+                      <span {...jumpProps('objective-text', isCads ? 'Profile' : 'Career Objective')}>
+                        {cv.objective}
+                      </span>
                     </p>
                   </section>
                 ) : null;
@@ -283,13 +333,31 @@ export function CvPreview({
                         )}
                         {edu.academicActivities && (
                           <p className="cv-detail-line">
-                            <span {...jumpProps(`education-${idx}-activities`, 'Academic Activities')}>
-                              <strong>Academic Activities:</strong> {edu.academicActivities}
+                            <span {...jumpProps(`education-${idx}-activities`, 'Activities')}>
+                              <strong>Activities:</strong> {edu.academicActivities}
                             </span>
                           </p>
                         )}
                       </div>
                     ))}
+                    {isCads &&
+                      cv.extracurriculars.map((extra, idx) => {
+                        const left = [extra.role, extra.organization].filter(Boolean).join(', ');
+                        const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
+                        const summary =
+                          extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
+                        const text = `${header}${summary}`.trim();
+                        if (!text) return null;
+                        return (
+                          <p key={extra.id} className="cv-detail-line">
+                            <span
+                              {...jumpProps(`extracurricular-${idx}-role`, `Activity #${idx + 1}`)}
+                            >
+                              <strong>Activities:</strong> {text}
+                            </span>
+                          </p>
+                        );
+                      })}
                   </section>
                 ) : null;
               }
@@ -390,8 +458,12 @@ export function CvPreview({
               if (sectionKey === 'certificates') {
                 return cv.certificates.length > 0 ? (
                   <section key="certificates" className="cv-section">
-                    <h2 className="cv-section-heading">Certificates and Awards</h2>
-                    {cv.certificates.map((cert, idx) => (
+                    <h2 className="cv-section-heading">Certificates and awards</h2>
+                    {cv.certificates.map((cert, idx) => {
+                      const combinedDetail = [cert.detail, cert.competitiveScale]
+                        .filter(Boolean)
+                        .join(' · ');
+                      return (
                       <div key={cert.id} className="cv-entry">
                         <div
                           {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}
@@ -402,12 +474,14 @@ export function CvPreview({
                             {cert.titleLine && cert.organization ? ' — ' : ''}
                             <span>{cert.organization}</span>
                           </span>
-                          {cert.year && <span className="cv-entry-date">{cert.year}</span>}
+                          {(cert.dateLabel || cert.year) && (
+                            <span className="cv-entry-date">{cert.dateLabel || cert.year}</span>
+                          )}
                         </div>
-                        {cert.detail && (
+                        {combinedDetail && (
                           <p className="cv-detail-line cv-muted">
                             <span {...jumpProps(`certificate-${idx}-detail`, 'Certificate detail')}>
-                              {cert.detail}
+                              {combinedDetail}
                             </span>
                           </p>
                         )}
@@ -422,16 +496,41 @@ export function CvPreview({
                           </p>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </section>
                 ) : null;
               }
 
               if (sectionKey === 'skills') {
-                return cv.skills.categories.length > 0 || cv.skills.technical.length > 0 ? (
+                const hasTech = cv.skills.categories.length > 0 || cv.skills.technical.length > 0;
+                const hasCombinedLang = isCads && cv.languages.length > 0;
+                const hasCombinedPersonal = isCads && cv.skills.personal.length > 0;
+                const allCadsTechnical = [
+                  ...cv.skills.categories.flatMap((c) => c.items),
+                  ...cv.skills.technical,
+                ];
+                return hasTech || hasCombinedLang || hasCombinedPersonal ? (
                   <section key="skills" className="cv-section">
-                    <h2 className="cv-section-heading">Technical Skills</h2>
-                    {cv.skills.categories.length > 0 ? (
+                    <h2 className="cv-section-heading">
+                      {isCads ? 'Skills' : 'Technical Skills'}
+                    </h2>
+                    {isCads ? (
+                      allCadsTechnical.length > 0 ? (
+                        <p className="cv-detail-line">
+                          <span
+                            {...jumpProps(
+                              cv.skills.categories.length > 0
+                                ? 'skills-category-0-items'
+                                : 'skills-technical-input',
+                              'Technical Skills',
+                            )}
+                          >
+                            <strong>Technical:</strong> {allCadsTechnical.join(', ')}
+                          </span>
+                        </p>
+                      ) : null
+                    ) : cv.skills.categories.length > 0 ? (
                       <>
                         {cv.skills.categories.map((cat, idx) => (
                           <p key={cat.id} className="cv-skill-row">
@@ -461,10 +560,28 @@ export function CvPreview({
                           </p>
                         )}
                       </>
-                    ) : (
+                    ) : cv.skills.technical.length > 0 ? (
                       <p className="cv-detail-line">
                         <span {...jumpProps('skills-technical-input', 'Technical Skills')}>
-                          <strong>Technical Skills:</strong> {cv.skills.technical.join(', ')}
+                          <strong>Technical:</strong> {cv.skills.technical.join(', ')}
+                        </span>
+                      </p>
+                    ) : null}
+                    {hasCombinedLang && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps('language-0-language', 'Languages')}>
+                          <strong>Languages:</strong>{' '}
+                          {cv.languages
+                            .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+                            .join(', ')}
+                        </span>
+                      </p>
+                    )}
+                    {hasCombinedPersonal && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps('skills-personal-add', 'Personal Skills')}>
+                          <strong>Personal:</strong>{' '}
+                          {cv.skills.personal.map((p) => p.name).join(', ')}
                         </span>
                       </p>
                     )}
@@ -580,6 +697,7 @@ export function CvPreview({
           </>
         )}
       </article>
+      )}
     </div>
   );
 }

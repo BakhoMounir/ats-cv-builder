@@ -54,14 +54,14 @@ describe('validation and normalization rules', () => {
     base.education[0].gpaEarned = '2.99';
     base.education[0].gpaScale = '4.00';
     expect(validateDraft(base)).toEqual([]);
-    expect(formatGpaIfEligible(base.education[0])).toBeNull();
+    expect(formatGpaIfEligible(base.education[0], 'custom')).toBeNull();
     expect(normalizeCV(base).education[0].universityName).toBe('Alexandria University');
 
     // 2.999 with above_or_equal_3 -> compared BEFORE rounding -> mismatch error AND hidden
     base.education[0].gpaStatus = 'above_or_equal_3';
     base.education[0].gpaEarned = '2.999';
     base.education[0].gpaScale = '4.00';
-    expect(formatGpaIfEligible(base.education[0])).toBeNull();
+    expect(formatGpaIfEligible(base.education[0], 'custom')).toBeNull();
     expect(validateDraft(base).some((e) => e.fieldId === 'education-0-gpaStatus')).toBe(true);
 
     // 3.00 -> shown
@@ -69,13 +69,13 @@ describe('validation and normalization rules', () => {
     base.education[0].gpaEarned = '3.00';
     base.education[0].gpaScale = '4.00';
     expect(validateDraft(base)).toEqual([]);
-    expect(formatGpaIfEligible(base.education[0])).toBe('GPA 3.00/4.00');
+    expect(formatGpaIfEligible(base.education[0], 'custom')).toBe('GPA 3.00/4.00');
 
     // 4.00/4.30 -> shown with original scale preserved
     base.education[0].gpaEarned = '4.00';
     base.education[0].gpaScale = '4.30';
     expect(validateDraft(base)).toEqual([]);
-    expect(formatGpaIfEligible(base.education[0])).toBe('GPA 4.00/4.30');
+    expect(formatGpaIfEligible(base.education[0], 'custom')).toBe('GPA 4.00/4.30');
 
     // Qualifying status without valid pair blocks export
     base.education[0].gpaEarned = '';

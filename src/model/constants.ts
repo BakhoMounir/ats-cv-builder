@@ -30,12 +30,53 @@ export const OBJECTIVE_RECOMMENDED_MAX_WORDS = 70;
 export const OBJECTIVE_MAX_WORDS = 100;
 
 export const OBJECTIVE_PROMPT_TEXT =
-  'Which full-time role are you applying for? Tell us what you study and when you expect to graduate. Pick one project, internship, or research experience that shows how you work. Describe what you personally did, what part of the work interested you, and what you learned or improved. If you measured a result, tell us what you compared it against and under what conditions. Finish with the kind of work you want to contribute to in your first role.';
+  'Write three concise sentences (best written last, after finishing Education, Experience, and Projects): (1) your academic programme, year, and target role; (2) two relevant technical skills, tools, or methods; and (3) one specific piece of evidence from a project, internship, competition, lab assignment, or achievement.';
+
+export const CADS_ACTION_VERBS: ReadonlyArray<string> = [
+  'Built',
+  'Designed',
+  'Tested',
+  'Analyzed',
+  'Installed',
+  'Programmed',
+  'Maintained',
+  'Improved',
+  'Organized',
+  'Led',
+  'Presented',
+  'Trained',
+  'Reduced',
+  'Increased',
+];
+
+export const CADS_PERSONAL_SKILL_SUGGESTIONS: ReadonlyArray<string> = [
+  'Leadership',
+  'Communication',
+  'Problem-solving',
+  'Teamwork',
+  'Time management',
+];
+
+export const CADS_MAX_PERSONAL_SKILLS = 3;
+
+export const ACADEMIC_YEAR_OPTIONS: ReadonlyArray<string> = [
+  'First-year',
+  'Second-year',
+  'Third-year',
+  'Final-year',
+  'Recent graduate',
+];
 
 export const PROJECT_TYPES: ReadonlyArray<Exclude<ProjectType, ''>> = [
-  'Coursework',
-  'Research',
   'Graduation project',
+  'Semester project',
+  'Laboratory assignment',
+  'Workshop',
+  'Studio project',
+  'Competition',
+  'Personal project',
+  'Research',
+  'Coursework',
   'Independent',
   'Other',
 ];
@@ -45,14 +86,17 @@ export const CERTIFICATE_CATEGORIES: ReadonlyArray<Exclude<CertificateCategory, 
   'Professional certification',
   'Training diploma',
   'Scholarship',
+  "Dean's List",
   'University honor',
   'Hackathon / competition placement',
+  'Leadership / committee role',
   'Other professional distinction',
 ];
 
 export const LANGUAGE_PROFICIENCIES: ReadonlyArray<Exclude<LanguageProficiency, ''>> = [
   'Native',
   'Fluent',
+  'Advanced',
   'Intermediate',
   'Basic',
   'CEFR C2',
@@ -118,40 +162,46 @@ export interface VaguePattern {
 
 export const OBJECTIVE_VAGUE_PATTERNS: ReadonlyArray<VaguePattern> = [
   {
-    pattern: /\bresults[- ]driven\b/i,
-    phrase: 'results-driven',
+    pattern: /\bresults[- ]?(?:driven|oriented)\b/i,
+    phrase: 'results-driven / results-oriented',
     suggestion:
-      'Replace "results-driven" with one specific contribution, technical interest, or verified outcome from a project or role.',
+      'Replace with one specific contribution, technical tool, or verified outcome from a project or role.',
   },
   {
-    pattern: /\bhard[- ]?working\b/i,
-    phrase: 'hardworking',
+    pattern: /\bhard[- ]?working(?:\s+and\s+passionate)?\b/i,
+    phrase: 'hard-working / passionate',
     suggestion:
-      'Replace "hardworking" with concrete evidence of how you worked on a specific task, project, or evaluation.',
+      'Replace with concrete evidence of what you built, tested, or improved in a lab, project, or internship.',
+  },
+  {
+    pattern: /\bself[- ]?(?:motivated|driven|starter)\b/i,
+    phrase: 'self-motivated / self-driven',
+    suggestion:
+      'Replace with an example of something you built, analyzed, or organized yourself.',
   },
   {
     pattern: /\bfast learner\b/i,
     phrase: 'fast learner',
     suggestion:
-      'Replace "fast learner" by naming a tool, concept, or technical problem you actually applied in a project or internship.',
+      'Replace "fast learner" by naming a tool, concept, or technical problem you actually applied.',
   },
   {
-    pattern: /\bseeking a challenging position\b/i,
-    phrase: 'seeking a challenging position',
+    pattern: /\b(?:seeking|looking for)\s+a\s+challenging\s+(?:position|role|opportunity)\b/i,
+    phrase: 'seeking a challenging opportunity/role',
     suggestion:
-      'Replace "seeking a challenging position" with the exact kind of work you want to contribute to in your first full-time role.',
-  },
-  {
-    pattern: /\bself[- ]starter\b/i,
-    phrase: 'self-starter',
-    suggestion:
-      'Replace "self-starter" with an example of something you built, investigated, or improved independently.',
+      'Name the specific role, internship, or field you are targeting (e.g., "seeking a junior electrical engineering role").',
   },
   {
     pattern: /\bdetail[- ]oriented\b/i,
     phrase: 'detail-oriented',
     suggestion:
       'Replace "detail-oriented" with a specific check, test, or verification you ran in your work.',
+  },
+  {
+    pattern: /\bambitious\s+student\b/i,
+    phrase: 'ambitious student',
+    suggestion:
+      'Replace generic self-description with your programme, two concrete skills, and one proof.',
   },
 ];
 
@@ -162,7 +212,7 @@ export const BULLET_VAGUE_PATTERNS: ReadonlyArray<VaguePattern> = [
     suggestion: 'Which part did you personally implement, test, or change?',
   },
   {
-    pattern: /\bhelped with\b/i,
+    pattern: /\bhelped(?:\s+with|\s+users)?\b/i,
     phrase: 'helped with',
     suggestion: 'What was your specific personal contribution compared with the rest of the team?',
   },
@@ -172,6 +222,11 @@ export const BULLET_VAGUE_PATTERNS: ReadonlyArray<VaguePattern> = [
     suggestion: 'Which concrete task or artifact did you deliver yourself?',
   },
   {
+    pattern: /\bparticipated in\b/i,
+    phrase: 'participated in',
+    suggestion: 'What did you personally build, organize, or present during that activity?',
+  },
+  {
     pattern: /\bimproved performance\b/i,
     phrase: 'improved performance',
     suggestion: 'Which metric changed, compared with what baseline, and under what conditions?',
@@ -179,7 +234,7 @@ export const BULLET_VAGUE_PATTERNS: ReadonlyArray<VaguePattern> = [
   {
     pattern: /\bresponsible for\b/i,
     phrase: 'responsible for',
-    suggestion: 'What specific action did you take and what changed or was delivered as a result?',
+    suggestion: 'Replace "responsible for" with a strong action verb + tool/method + observable result.',
   },
   {
     pattern: /\bteam player\b/i,

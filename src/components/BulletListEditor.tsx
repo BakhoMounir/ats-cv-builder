@@ -1,4 +1,5 @@
-import { analyzeBulletVagueness } from '../model/guidance';
+import { reviewBulletHeuristic } from '../model/bulletReview';
+import { CADS_ACTION_VERBS } from '../model/constants';
 import { countNonEmptyBullets } from '../model/validation';
 
 interface BulletListEditorProps {
@@ -7,6 +8,7 @@ interface BulletListEditorProps {
   bullets: string[];
   minBullets: number;
   maxBullets?: number;
+  isCurrentRole?: boolean;
   errorMessage?: string;
   onChange: (bullets: string[]) => void;
 }
@@ -17,6 +19,7 @@ export function BulletListEditor({
   bullets,
   minBullets,
   maxBullets,
+  isCurrentRole = false,
   errorMessage,
   onChange,
 }: BulletListEditorProps) {
@@ -66,6 +69,12 @@ export function BulletListEditor({
         </span>
       </div>
 
+      <p className="field-hint">
+        CADS formula: <strong>Action verb + what you did + tool or method + result</strong>.
+        Suggested verbs: {CADS_ACTION_VERBS.join(', ')}. (Heuristic guidance below—never invents
+        numbers; qualitative outcomes are valid.)
+      </p>
+
       {errorMessage && (
         <p id={`${idPrefix}-error`} className="field-error" role="alert">
           {errorMessage}
@@ -74,7 +83,9 @@ export function BulletListEditor({
 
       <div className="bullet-list">
         {bullets.map((bullet, idx) => {
-          const suggestions = analyzeBulletVagueness(bullet);
+          const review = bullet.trim()
+            ? reviewBulletHeuristic(bullet, { isCurrentRole })
+            : null;
           const inputId = `${idPrefix}-bullet-${idx}`;
           return (
             <div key={idx} className="bullet-row">
@@ -91,7 +102,7 @@ export function BulletListEditor({
                   aria-describedby={
                     idx === 0 && errorMessage ? `${idPrefix}-error` : undefined
                   }
-                  placeholder="Describe what you personally built, tested, or improved and the concrete outcome..."
+                  placeholder="e.g., Performed preventive maintenance on 12 production machines using maintenance logs, reducing recurring faults."
                   onChange={(e) => updateBullet(idx, e.target.value)}
                 />
                 <div className="row-action-buttons">
@@ -123,14 +134,33 @@ export function BulletListEditor({
                   </button>
                 </div>
               </div>
-              {suggestions.length > 0 && (
-                <ul className="advisory-list" aria-label="Writing suggestions">
-                  {suggestions.map((s) => (
-                    <li key={s.phrase} className="advisory-item">
-                      <strong>Tip (“{s.phrase}”):</strong> {s.suggestion}
-                    </li>
-                  ))}
-                </ul>
+              {review && (
+                <div className={`bullet-review-strip level-${review.level}`}>
+                  <div className="bullet-review-pills">
+                    <span className="bullet-review-label">Heuristic check:</span>
+                    <span className={review.hasStrongActionVerb ? 'pill-ok' : 'pill-warn'}>
+                      {review.hasStrongActionVerb ? '✓' : '○'} Action verb
+                    </span>
+                    <span className={review.hasToolOrMethod ? 'pill-ok' : 'pill-warn'}>
+                      {review.hasToolOrMethod ? '✓' : '○'} Tool/method
+                    </span>
+                    <span className={review.hasObservableResult ? 'pill-ok' : 'pill-warn'}>
+                      {review.hasObservableResult ? '✓' : '○'} Result
+                    </span>
+                    <span className={review.tenseMatchesRole ? 'pill-ok' : 'pill-warn'}>
+                      {review.tenseMatchesRole ? '✓' : '○'} Tense
+                    </span>
+                  </div>
+                  {review.suggestions.length > 0 && (
+                    <ul className="advisory-list" aria-label="Heuristic bullet suggestions">
+                      {review.suggestions.slice(0, 2).map((s, sIdx) => (
+                        <li key={sIdx} className="advisory-item">
+                          {s}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </div>
           );

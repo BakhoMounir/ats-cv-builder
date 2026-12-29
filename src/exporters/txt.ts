@@ -22,13 +22,14 @@ export function generatePlainText(cv: NormalizedCV): string {
     lines.push(cv.contact.links.map((l) => `${l.label}: ${l.text}`).join(' | '));
   }
 
+  const isCads = cv.cvMode === 'cads';
   const customById = new Map(cv.customSections.map((s) => [s.id, s]));
 
   for (const sectionKey of cv.sectionOrder) {
     if (sectionKey === 'objective') {
       if (cv.objective) {
         lines.push('');
-        lines.push('CAREER OBJECTIVE');
+        lines.push(isCads ? 'PROFILE' : 'CAREER OBJECTIVE');
         lines.push(cv.objective);
       }
       continue;
@@ -48,9 +49,19 @@ export function generatePlainText(cv: NormalizedCV): string {
             lines.push(`Relevant Coursework: ${edu.relevantCoursework}`);
           }
           if (edu.academicActivities) {
-            lines.push(`Academic Activities: ${edu.academicActivities}`);
+            lines.push(`Activities: ${edu.academicActivities}`);
           }
         });
+        if (isCads && cv.extracurriculars.length > 0) {
+          cv.extracurriculars.forEach((extra) => {
+            const left = [extra.role, extra.organization].filter(Boolean).join(', ');
+            const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
+            const summary = extra.bullets.length > 0 ? ` — ${extra.bullets.join('; ')}` : '';
+            if (header || summary) {
+              lines.push(`Activities: ${header}${summary}`);
+            }
+          });
+        }
       }
       continue;
     }
@@ -86,6 +97,9 @@ export function generatePlainText(cv: NormalizedCV): string {
           if (proj.url) {
             lines.push(`Link: ${proj.url}`);
           }
+          if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
+            lines.push(`Repository / Portfolio: ${proj.portfolioUrl}`);
+          }
           proj.bullets.forEach((bullet) => {
             lines.push(`- ${bullet}`);
           });
@@ -101,9 +115,10 @@ export function generatePlainText(cv: NormalizedCV): string {
         cv.certificates.forEach((cert, idx) => {
           if (idx > 0) lines.push('');
           const left = [cert.titleLine, cert.organization].filter(Boolean).join(' — ');
-          const header = [left, cert.year].filter(Boolean).join(' | ');
+          const header = [left, cert.dateLabel || cert.year].filter(Boolean).join(' | ');
           if (header) lines.push(header);
-          if (cert.detail) lines.push(cert.detail);
+          const combinedDetail = [cert.detail, cert.competitiveScale].filter(Boolean).join(' · ');
+          if (combinedDetail) lines.push(combinedDetail);
           if (cert.credentialUrl) lines.push(`Credential: ${cert.credentialUrl}`);
         });
       }
@@ -111,10 +126,21 @@ export function generatePlainText(cv: NormalizedCV): string {
     }
 
     if (sectionKey === 'skills') {
-      if (cv.skills.categories.length > 0 || cv.skills.technical.length > 0) {
+      const hasTech = cv.skills.categories.length > 0 || cv.skills.technical.length > 0;
+      const hasCombinedLang = isCads && cv.languages.length > 0;
+      const hasCombinedPersonal = isCads && cv.skills.personal.length > 0;
+      if (hasTech || hasCombinedLang || hasCombinedPersonal) {
         lines.push('');
-        lines.push('TECHNICAL SKILLS');
-        if (cv.skills.categories.length > 0) {
+        lines.push(isCads ? 'SKILLS' : 'TECHNICAL SKILLS');
+        if (isCads) {
+          const allTechnical = [
+            ...cv.skills.categories.flatMap((c) => c.items),
+            ...cv.skills.technical,
+          ];
+          if (allTechnical.length > 0) {
+            lines.push(`Technical: ${allTechnical.join(', ')}`);
+          }
+        } else if (cv.skills.categories.length > 0) {
           cv.skills.categories.forEach((cat) => {
             const joined = cat.items.join(', ');
             lines.push(cat.name ? `${cat.name}  ${joined}` : joined);
@@ -122,8 +148,20 @@ export function generatePlainText(cv: NormalizedCV): string {
           if (cv.skills.technical.length > 0) {
             lines.push(`Additional  ${cv.skills.technical.join(', ')}`);
           }
-        } else {
-          lines.push(`Technical Skills: ${cv.skills.technical.join(', ')}`);
+        } else if (cv.skills.technical.length > 0) {
+          lines.push(`Technical: ${cv.skills.technical.join(', ')}`);
+        }
+        if (hasCombinedLang) {
+          lines.push(
+            `Languages: ${cv.languages
+              .map((l) => (l.proficiency ? `${l.language} (${l.proficiency})` : l.language))
+              .join(', ')}`,
+          );
+        }
+        if (hasCombinedPersonal) {
+          lines.push(
+            `Personal: ${cv.skills.personal.map((p) => p.name).join(', ')}`,
+          );
         }
       }
       continue;

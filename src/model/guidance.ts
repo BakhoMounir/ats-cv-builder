@@ -114,3 +114,55 @@ export function buildCareerObjective(answers: ObjectiveBuilderAnswers): string {
 
   return [sentence1, sentence2, sentence3].filter(Boolean).join(' ');
 }
+
+/**
+ * Deterministic CADS 3-sentence Profile generator:
+ * Sentence 1: Academic year, programme, university, and target role.
+ * Sentence 2: Two relevant technical skills, tools, or methods.
+ * Sentence 3: One specific piece of evidence with personal contribution and verified outcome.
+ * Never invents achievements, skills, or metrics.
+ */
+export function buildCadsProfile(answers: ObjectiveBuilderAnswers): string {
+  const year = cleanSentencePart(answers.academicYear ?? '') ||
+    (answers.graduationStatus === 'graduated' ? 'Recent' : 'Final-year');
+  const programme = cleanSentencePart(answers.degreeField);
+  const university = cleanSentencePart(answers.universityName);
+  const targetRole = cleanSentencePart(answers.targetRole);
+  const skillOne = cleanSentencePart(answers.skillOne ?? '');
+  const skillTwo = cleanSentencePart(answers.skillTwo ?? '');
+  const entryTitle = cleanSentencePart(answers.entryTitle);
+  const contribution = cleanSentencePart(answers.personalContribution);
+  const outcome = cleanSentencePart(answers.measuredResult);
+
+  // Sentence 1
+  const studentPhrase =
+    answers.graduationStatus === 'graduated' || year.toLowerCase().includes('graduate')
+      ? `${programme ? `${programme} graduate` : 'University graduate'}${university ? ` from ${university}` : ''}`
+      : `${year} ${programme ? `${programme} student` : 'university student'}${university ? ` at ${university}` : ''}`;
+  const rolePhrase = targetRole ? ` seeking a ${targetRole} role` : '';
+  const sentence1 = ensurePeriod(`${studentPhrase}${rolePhrase}`);
+
+  // Sentence 2
+  let sentence2 = '';
+  if (skillOne && skillTwo) {
+    sentence2 = ensurePeriod(`Skilled in ${skillOne} and ${skillTwo}`);
+  } else if (skillOne || skillTwo) {
+    sentence2 = ensurePeriod(`Skilled in ${skillOne || skillTwo}`);
+  }
+
+  // Sentence 3
+  let sentence3 = '';
+  if (contribution && outcome) {
+    sentence3 = ensurePeriod(
+      `${contribution}${entryTitle && !contribution.toLowerCase().includes(entryTitle.toLowerCase()) ? ` (${entryTitle})` : ''}, ${outcome}`,
+    );
+  } else if (contribution) {
+    sentence3 = ensurePeriod(
+      `${contribution}${entryTitle && !contribution.toLowerCase().includes(entryTitle.toLowerCase()) ? ` on ${entryTitle}` : ''}`,
+    );
+  } else if (outcome) {
+    sentence3 = ensurePeriod(outcome);
+  }
+
+  return [sentence1, sentence2, sentence3].filter(Boolean).join(' ');
+}

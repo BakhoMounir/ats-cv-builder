@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import {
   BULLET_LIMITS,
+  CADS_MAX_PERSONAL_SKILLS,
+  CADS_PERSONAL_SKILL_SUGGESTIONS,
   CERTIFICATE_CATEGORIES,
   LANGUAGE_PROFICIENCIES,
   MONTHS,
   PROJECT_TYPES,
 } from '../model/constants';
+import { countCourseworkItems } from '../model/normalize';
 import {
   createEmptyCertificate,
   createEmptyCustomLink,
@@ -14,10 +17,12 @@ import {
   createEmptyExperience,
   createEmptyExtracurricular,
   createEmptyLanguage,
+  createEmptyPersonalSkill,
   createEmptyProject,
 } from '../model/storage';
 import type {
   CVDraft,
+  CVMode,
   CertificateCategory,
   CertificateEntry,
   CustomSection,
@@ -32,6 +37,11 @@ import type {
   ProjectEntry,
   ProjectType,
 } from '../model/types';
+import {
+  findEmailWarnings,
+  findPhoneWarnings,
+  isSecondarySchoolEntry,
+} from '../model/validation';
 import { BulletListEditor } from './BulletListEditor';
 import { BulletWritingGuide } from './BulletWritingGuide';
 
@@ -171,6 +181,11 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
               {errors['contact-email']}
             </p>
           )}
+          {findEmailWarnings(contact.email).map((warn, i) => (
+            <p key={i} className="field-warning" role="note">
+              {warn}
+            </p>
+          ))}
         </div>
 
         <div className="field">
@@ -192,6 +207,11 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
               {errors['contact-phone']}
             </p>
           )}
+          {findPhoneWarnings(contact.phone, contact.country).map((warn, i) => (
+            <p key={i} className="field-warning" role="note">
+              {warn}
+            </p>
+          ))}
         </div>
 
         <div className="field">
@@ -236,25 +256,72 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
         </div>
       </div>
 
-      <div className="field">
-        <label htmlFor="contact-portfolioUrl">Portfolio URL (optional)</label>
-        <input
-          id="contact-portfolioUrl"
-          type="url"
-          value={contact.portfolioUrl}
-          aria-invalid={Boolean(errors['contact-portfolioUrl']) || undefined}
-          aria-describedby={
-            errors['contact-portfolioUrl'] ? 'contact-portfolioUrl-error' : undefined
-          }
-          placeholder="https://your-portfolio.example.com"
-          onChange={(e) => update('portfolioUrl', e.target.value)}
-        />
-        {errors['contact-portfolioUrl'] && (
-          <p id="contact-portfolioUrl-error" className="field-error" role="alert">
-            {errors['contact-portfolioUrl']}
-          </p>
-        )}
+      <div className="field-grid two-col">
+        <div className="field">
+          <label htmlFor="contact-portfolioUrl">Portfolio URL (optional)</label>
+          <input
+            id="contact-portfolioUrl"
+            type="url"
+            value={contact.portfolioUrl}
+            aria-invalid={Boolean(errors['contact-portfolioUrl']) || undefined}
+            aria-describedby={
+              errors['contact-portfolioUrl'] ? 'contact-portfolioUrl-error' : undefined
+            }
+            placeholder="https://your-portfolio.example.com"
+            onChange={(e) => update('portfolioUrl', e.target.value)}
+          />
+          {errors['contact-portfolioUrl'] && (
+            <p id="contact-portfolioUrl-error" className="field-error" role="alert">
+              {errors['contact-portfolioUrl']}
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="contact-behanceUrl">Behance URL (optional — for design/media)</label>
+          <input
+            id="contact-behanceUrl"
+            type="url"
+            value={contact.behanceUrl ?? ''}
+            aria-invalid={Boolean(errors['contact-behanceUrl']) || undefined}
+            aria-describedby={
+              errors['contact-behanceUrl'] ? 'contact-behanceUrl-error' : undefined
+            }
+            placeholder="https://www.behance.net/your-username"
+            onChange={(e) => update('behanceUrl', e.target.value)}
+          />
+          {errors['contact-behanceUrl'] && (
+            <p id="contact-behanceUrl-error" className="field-error" role="alert">
+              {errors['contact-behanceUrl']}
+            </p>
+          )}
+        </div>
       </div>
+
+      {contact.fullName.trim().split(/\s+/).length > 2 && (
+        <div className="field-grid two-col">
+          <div className="field">
+            <label htmlFor="contact-pref-first">Preferred first name for filename (optional)</label>
+            <input
+              id="contact-pref-first"
+              type="text"
+              value={contact.preferredFirstName ?? ''}
+              placeholder={contact.fullName.trim().split(/\s+/)[0]}
+              onChange={(e) => update('preferredFirstName', e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="contact-pref-last">Preferred last name for filename (optional)</label>
+            <input
+              id="contact-pref-last"
+              type="text"
+              value={contact.preferredLastName ?? ''}
+              placeholder={contact.fullName.trim().split(/\s+/).slice(-1)[0]}
+              onChange={(e) => update('preferredLastName', e.target.value)}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="other-links-group">
         <div className="section-header-row">
@@ -444,7 +511,8 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
             <div className="field-grid two-col">
               <div className="field">
                 <label htmlFor={`${prefix}-degreeName`}>
-                  Degree name <span className="required-star" aria-hidden="true">*</span>
+                  Degree title (spell out before abbreviation){' '}
+                  <span className="required-star" aria-hidden="true">*</span>
                 </label>
                 <input
                   id={`${prefix}-degreeName`}
@@ -455,7 +523,7 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
                   aria-describedby={
                     errors[`${prefix}-degreeName`] ? `${prefix}-degreeName-error` : undefined
                   }
-                  placeholder="e.g., B.Tech in AI and Data Science"
+                  placeholder="e.g., Bachelor of Technology (BTech) in AI and Data Science"
                   onChange={(e) => updateEntry(index, { degreeName: e.target.value })}
                 />
                 {errors[`${prefix}-degreeName`] && (
@@ -463,6 +531,25 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
                     {errors[`${prefix}-degreeName`]}
                   </p>
                 )}
+                {isSecondarySchoolEntry(edu) && (
+                  <p className="field-warning" role="note">
+                    CADS recommends omitting high school and pre-university diplomas from your
+                    university CV.
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${prefix}-programme`}>
+                  Programme / Specialization (used in CADS filename)
+                </label>
+                <input
+                  id={`${prefix}-programme`}
+                  type="text"
+                  value={edu.programme ?? ''}
+                  placeholder="e.g., AI and Data Science, Mechanical Engineering, Graphic Design"
+                  onChange={(e) => updateEntry(index, { programme: e.target.value })}
+                />
               </div>
 
               <div className="field">
@@ -551,7 +638,7 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
             <div className="field-grid three-col">
               <div className="field">
                 <label htmlFor={`${prefix}-gpaStatus`}>
-                  GPA status <span className="required-star" aria-hidden="true">*</span>
+                  CGPA display <span className="required-star" aria-hidden="true">*</span>
                 </label>
                 <select
                   id={`${prefix}-gpaStatus`}
@@ -562,6 +649,7 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
                     updateEntry(index, { gpaStatus: e.target.value as GpaStatus })
                   }
                 >
+                  <option value="include">Show official registrar CGPA (CADS default)</option>
                   <option value="above_or_equal_3">3.00 or higher</option>
                   <option value="below_3">Below 3.00</option>
                   <option value="unavailable">Unavailable / not applicable</option>
@@ -626,33 +714,47 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
               )}
             </div>
             <p className="field-hint">
-              GPAs of 3.00 or higher are shown on your CV using your original scale (for example,
-              GPA 4.00/4.30). GPAs below 3.00 are always hidden while keeping your university
-              visible.
+              Use the exact CGPA on your official registrar record with its original scale (SUTech
+              uses 4.30; other universities may use 4.00 or 5.00). Never convert or inflate grades.
             </p>
 
             <div className="field">
-              <label htmlFor={`${prefix}-coursework`}>Relevant coursework (optional)</label>
+              <div className="bullet-editor-header">
+                <label htmlFor={`${prefix}-coursework`}>Relevant coursework (optional)</label>
+                {(() => {
+                  const cnt = countCourseworkItems(edu.relevantCoursework);
+                  const cls = cnt >= 4 && cnt <= 6 ? 'is-valid' : 'is-warning';
+                  const msg =
+                    cnt === 0
+                      ? '0 courses — consider adding 4–6 relevant courses'
+                      : cnt <= 3
+                        ? `${cnt} course${cnt === 1 ? '' : 's'} — review additional relevant courses`
+                        : cnt <= 6
+                          ? `${cnt} courses — Recommended range (4–6)`
+                          : `${cnt} courses — prioritize the 4–6 most relevant`;
+                  return (
+                    <span className={`bullet-count-badge ${cls}`} aria-live="polite">
+                      {msg}
+                    </span>
+                  );
+                })()}
+              </div>
               <input
                 id={`${prefix}-coursework`}
                 type="text"
                 value={edu.relevantCoursework}
-                placeholder="Include only courses directly relevant to your target role"
+                placeholder="Comma-separated courses directly relevant to your target role (4–6 recommended)"
                 onChange={(e) => updateEntry(index, { relevantCoursework: e.target.value })}
               />
-              <p className="field-hint">
-                Include coursework only when it demonstrates knowledge directly relevant to your
-                target role.
-              </p>
             </div>
 
             <div className="field">
-              <label htmlFor={`${prefix}-activities`}>Academic activities (optional)</label>
+              <label htmlFor={`${prefix}-activities`}>Relevant student activities (optional)</label>
               <input
                 id={`${prefix}-activities`}
                 type="text"
                 value={edu.academicActivities}
-                placeholder="e.g., Undergraduate AI Lab study group"
+                placeholder="e.g., IEEE SUTech Student Branch, Robotics Club, Engineering Design Team"
                 onChange={(e) => updateEntry(index, { academicActivities: e.target.value })}
               />
             </div>
@@ -673,6 +775,7 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
 }
 
 interface ExperienceSectionProps {
+  cvMode?: CVMode;
   noExperienceYet: boolean;
   entries: ExperienceEntry[];
   errors: ErrorMap;
@@ -681,6 +784,7 @@ interface ExperienceSectionProps {
 }
 
 export function ExperienceSection({
+  cvMode = 'cads',
   noExperienceYet,
   entries,
   errors,
@@ -950,10 +1054,11 @@ export function ExperienceSection({
 
                 <BulletListEditor
                   idPrefix={prefix}
-                  label="Contribution bullets"
+                  label="Achievement bullets"
                   bullets={exp.bullets}
-                  minBullets={limits.min}
-                  maxBullets={limits.max}
+                  minBullets={cvMode === 'cads' ? 1 : limits.min}
+                  maxBullets={cvMode === 'cads' ? undefined : limits.max}
+                  isCurrentRole={exp.isPresent}
                   errorMessage={errors[`${prefix}-bullet-0`]}
                   onChange={(bullets) => updateEntry(index, { bullets })}
                 />
@@ -975,12 +1080,20 @@ export function ExperienceSection({
 }
 
 interface ProjectsSectionProps {
+  noProjectsYet?: boolean;
   entries: ProjectEntry[];
   errors: ErrorMap;
+  onToggleNone?: (next: boolean) => void;
   onChange: (next: ProjectEntry[]) => void;
 }
 
-export function ProjectsSection({ entries, errors, onChange }: ProjectsSectionProps) {
+export function ProjectsSection({
+  noProjectsYet = false,
+  entries,
+  errors,
+  onToggleNone,
+  onChange,
+}: ProjectsSectionProps) {
   const updateEntry = (index: number, patch: Partial<ProjectEntry>) => {
     const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
     onChange(next);
@@ -990,16 +1103,30 @@ export function ProjectsSection({ entries, errors, onChange }: ProjectsSectionPr
     <section className="editor-section" aria-labelledby="section-heading-projects">
       <div className="section-header-row">
         <h2 id="section-heading-projects">5. Projects</h2>
-        <span className="section-required-tag">At least 1 required</span>
+        <span className="section-required-tag">Recommended (or choose None yet)</span>
       </div>
       <p className="field-hint">
-        Ask yourself: What did you build or investigate? Which part did you personally implement or
-        evaluate? What evidence can you show? Link directly to a repository, demo, or results when
-        accessible. For an in-progress project, describe what already works and label ongoing work
-        accurately.
+        Include graduation, semester, lab, workshop, studio, competition, research, or personal
+        projects from any discipline. State the problem, your personal role, the tools/methods, and
+        the result, and add a link where available.
       </p>
 
       <BulletWritingGuide contextLabel="Projects" />
+
+      {onToggleNone && (
+        <div className="checkbox-field none-yet-box">
+          <input
+            id="projects-none"
+            type="checkbox"
+            checked={noProjectsYet}
+            onChange={(e) => onToggleNone(e.target.checked)}
+          />
+          <label htmlFor="projects-none">
+            I don’t have projects to add yet (CADS strongly recommends including at least one
+            academic, lab, or studio project if you have one)
+          </label>
+        </div>
+      )}
 
       {errors['projects-add'] && (
         <p className="field-error" role="alert">
@@ -1007,7 +1134,7 @@ export function ProjectsSection({ entries, errors, onChange }: ProjectsSectionPr
         </p>
       )}
 
-      {entries.map((proj, index) => {
+      {!noProjectsYet && entries.map((proj, index) => {
         const prefix = `project-${index}`;
         return (
           <div key={proj.id} className="entry-card">
@@ -1351,6 +1478,22 @@ export function CertificatesSection({
                   </div>
 
                   <div className="field">
+                    <label htmlFor={`${prefix}-month`}>Month (optional)</label>
+                    <select
+                      id={`${prefix}-month`}
+                      value={cert.month ?? ''}
+                      onChange={(e) => updateEntry(index, { month: e.target.value })}
+                    >
+                      <option value="">Month (optional)</option>
+                      {MONTHS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field">
                     <label htmlFor={`${prefix}-year`}>
                       Year <span className="required-star" aria-hidden="true">*</span>
                     </label>
@@ -1373,12 +1516,25 @@ export function CertificatesSection({
                   </div>
 
                   <div className="field">
-                    <label htmlFor={`${prefix}-detail`}>Short detail (optional)</label>
+                    <label htmlFor={`${prefix}-competitiveScale`}>
+                      Competitive scale / context (optional)
+                    </label>
+                    <input
+                      id={`${prefix}-competitiveScale`}
+                      type="text"
+                      value={cert.competitiveScale ?? ''}
+                      placeholder='e.g., "out of 50+ projects" or "2nd of 28 teams"'
+                      onChange={(e) => updateEntry(index, { competitiveScale: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor={`${prefix}-detail`}>Short detail / evidence (optional)</label>
                     <input
                       id={`${prefix}-detail`}
                       type="text"
                       value={cert.detail}
-                      placeholder="e.g., Rank, award level, or training hours"
+                      placeholder="e.g., Award level, Dean's List semester, or training hours"
                       onChange={(e) => updateEntry(index, { detail: e.target.value })}
                     />
                   </div>
@@ -1418,7 +1574,11 @@ export function CertificatesSection({
 }
 
 interface SkillsSectionProps {
+  cvMode?: CVMode;
   skills: CVDraft['skills'];
+  languages?: LanguageEntry[];
+  onChangeLanguages?: (next: LanguageEntry[]) => void;
+  evidenceOptions?: Array<{ id: string; label: string }>;
   errors: ErrorMap;
   onChange: (next: CVDraft['skills']) => void;
 }
@@ -1526,9 +1686,18 @@ function SkillCategoryRow({
   );
 }
 
-export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) {
+export function SkillsSection({
+  cvMode = 'cads',
+  skills,
+  languages = [],
+  onChangeLanguages,
+  evidenceOptions = [],
+  errors,
+  onChange,
+}: SkillsSectionProps) {
   const [techInput, setTechInput] = useState('');
   const categories = skills.categories ?? [];
+  const personalSkills = skills.personal ?? [];
 
   const addCategory = () => {
     const id = `skill-cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1562,14 +1731,15 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
   return (
     <section className="editor-section" aria-labelledby="section-heading-skills">
       <div className="section-header-row">
-        <h2 id="section-heading-skills">7. Technical Skills</h2>
+        <h2 id="section-heading-skills">
+          7. {cvMode === 'cads' ? 'Skills (Technical, Languages & Personal)' : 'Technical Skills'}
+        </h2>
         <span className="section-required-tag">At least 1 technical skill required</span>
       </div>
       <p className="field-hint">
-        Group your technical skills into clear categories (for example: <em>Programming and data</em>,{' '}
-        <em>Machine learning</em>, <em>Generative AI</em>, <em>Cloud and infrastructure</em>,{' '}
-        <em>Development and testing</em>) to make your CV easy for recruiters to scan. Put the most
-        relevant tools first.
+        Group technical skills into clear categories (for example: <em>Programming and data</em>,{' '}
+        <em>CAD &amp; Mechanical</em>, <em>Electrical &amp; Embedded</em>, <em>Design tools</em>).
+        Spell out unfamiliar abbreviations on first use.
       </p>
 
       <div className="skill-group">
@@ -1691,6 +1861,210 @@ export function SkillsSection({ skills, errors, onChange }: SkillsSectionProps) 
           </ul>
         )}
       </div>
+
+      {cvMode === 'cads' && onChangeLanguages && (
+        <div className="skill-group languages-inline-group">
+          <div className="bullet-editor-header">
+            <span className="field-label">Languages (appears as the Languages line under Skills)</span>
+            <span className="section-optional-tag">Optional</span>
+          </div>
+          <p className="field-hint">
+            Add languages with a substantiated proficiency level (Native, Fluent, Advanced,
+            Intermediate, Basic, or CEFR).
+          </p>
+          {languages.map((lang, index) => {
+            const prefix = `language-${index}`;
+            const updateLang = (patch: Partial<LanguageEntry>) => {
+              onChangeLanguages(
+                languages.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+              );
+            };
+            return (
+              <div key={lang.id} className="entry-card">
+                <div className="entry-card-header">
+                  <h3>Language #{index + 1}</h3>
+                  <div className="row-action-buttons">
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      disabled={index === 0}
+                      onClick={() => onChangeLanguages(moveItem(languages, index, -1))}
+                    >
+                      Move Up
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      disabled={index === languages.length - 1}
+                      onClick={() => onChangeLanguages(moveItem(languages, index, 1))}
+                    >
+                      Move Down
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost-danger"
+                      onClick={() => onChangeLanguages(languages.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                <div className="field-grid two-col">
+                  <div className="field">
+                    <label htmlFor={`${prefix}-language`}>
+                      Language <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${prefix}-language`}
+                      type="text"
+                      value={lang.language}
+                      placeholder="e.g., Arabic, English"
+                      onChange={(e) => updateLang({ language: e.target.value })}
+                    />
+                    {errors[`${prefix}-language`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-language`]}
+                      </p>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`${prefix}-proficiency`}>
+                      Proficiency <span className="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id={`${prefix}-proficiency`}
+                      value={lang.proficiency}
+                      onChange={(e) =>
+                        updateLang({ proficiency: e.target.value as LanguageProficiency })
+                      }
+                    >
+                      <option value="">Select proficiency</option>
+                      {LANGUAGE_PROFICIENCIES.map((level) => (
+                        <option key={level} value={level}>
+                          {level}
+                        </option>
+                      ))}
+                    </select>
+                    {errors[`${prefix}-proficiency`] && (
+                      <p className="field-error" role="alert">
+                        {errors[`${prefix}-proficiency`]}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            className="btn btn-small btn-secondary"
+            onClick={() => onChangeLanguages([...languages, createEmptyLanguage()])}
+          >
+            + Add Language
+          </button>
+        </div>
+      )}
+
+      {cvMode === 'cads' && (
+        <div className="skill-group personal-skills-group">
+          <div className="bullet-editor-header">
+            <span className="field-label">
+              Personal skills (optional — up to {CADS_MAX_PERSONAL_SKILLS} in CADS mode)
+            </span>
+            <span
+              className={`bullet-count-badge ${
+                personalSkills.length <= CADS_MAX_PERSONAL_SKILLS ? 'is-valid' : 'is-warning'
+              }`}
+            >
+              {personalSkills.length} / {CADS_MAX_PERSONAL_SKILLS} max
+            </span>
+          </div>
+          <p className="field-hint">
+            Examples: {CADS_PERSONAL_SKILL_SUGGESTIONS.join(', ')}. CADS recommends showing each
+            personal skill with a real example elsewhere in your CV (no extra paragraph is added).
+          </p>
+
+          {personalSkills.map((ps, idx) => {
+            const hasEvidence = Boolean(ps.evidenceSourceId || (ps.evidenceNote ?? '').trim());
+            return (
+              <div key={ps.id} className="entry-card">
+                <div className="field-grid two-col">
+                  <div className="field">
+                    <label htmlFor={`skills-personal-${idx}-name`}>Personal skill #{idx + 1}</label>
+                    <input
+                      id={`skills-personal-${idx}-name`}
+                      type="text"
+                      value={ps.name}
+                      placeholder="e.g., Leadership, Communication, Problem-solving"
+                      onChange={(e) => {
+                        const next = personalSkills.map((item, i) =>
+                          i === idx ? { ...item, name: e.target.value } : item,
+                        );
+                        onChange({ ...skills, personal: next });
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`skills-personal-${idx}-evidence`}>
+                      Supporting evidence in your CV
+                    </label>
+                    <select
+                      id={`skills-personal-${idx}-evidence`}
+                      value={ps.evidenceSourceId ?? ''}
+                      onChange={(e) => {
+                        const next = personalSkills.map((item, i) =>
+                          i === idx ? { ...item, evidenceSourceId: e.target.value } : item,
+                        );
+                        onChange({ ...skills, personal: next });
+                      }}
+                    >
+                      <option value="">Select a project, role, or activity…</option>
+                      {evidenceOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                {ps.name.trim() && !hasEvidence && (
+                  <p className="field-warning" role="note">
+                    Link a project, experience, or activity that demonstrates “{ps.name.trim()}” so
+                    this skill is backed by evidence.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost-danger"
+                  onClick={() =>
+                    onChange({
+                      ...skills,
+                      personal: personalSkills.filter((_, i) => i !== idx),
+                    })
+                  }
+                >
+                  Remove Personal Skill
+                </button>
+              </div>
+            );
+          })}
+
+          <button
+            id="skills-personal-add"
+            type="button"
+            className="btn btn-small btn-secondary"
+            disabled={personalSkills.length >= CADS_MAX_PERSONAL_SKILLS}
+            onClick={() =>
+              onChange({
+                ...skills,
+                personal: [...personalSkills, createEmptyPersonalSkill()],
+              })
+            }
+          >
+            + Add Personal Skill
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -1835,8 +2209,8 @@ export function ExtracurricularSection({
   return (
     <section className="editor-section" aria-labelledby="section-heading-extracurriculars">
       <div className="section-header-row">
-        <h2 id="section-heading-extracurriculars">8. Extracurricular Activities</h2>
-        <span className="section-optional-tag">Optional</span>
+        <h2 id="section-heading-extracurriculars">Extracurricular Activities</h2>
+        <span className="section-optional-tag">Optional · Appears under Education in CADS mode</span>
       </div>
       <p className="field-hint">
         Include student clubs, leadership, volunteering, mentoring, or competitions where you can

@@ -9,6 +9,7 @@ import {
   type ExperienceEntry,
   type ExtracurricularEntry,
   type LanguageEntry,
+  type PersonalSkillEntry,
   type ProjectEntry,
 } from './types';
 
@@ -32,13 +33,14 @@ export function createEmptyEducation(): EducationEntry {
   return {
     id: createEntryId('edu'),
     degreeName: '',
+    programme: '',
     universityName: '',
     graduationMonth: '',
     graduationYear: '',
     isExpectedGraduation: true,
-    gpaStatus: 'unavailable',
+    gpaStatus: 'include',
     gpaEarned: '',
-    gpaScale: '',
+    gpaScale: '4.30',
     relevantCoursework: '',
     academicActivities: '',
   };
@@ -70,6 +72,10 @@ export function createEmptyProject(): ProjectEntry {
     isInProgress: false,
     technologies: '',
     url: '',
+    portfolioUrl: '',
+    problem: '',
+    individualResponsibility: '',
+    results: '',
     bullets: [''],
   };
 }
@@ -80,9 +86,20 @@ export function createEmptyCertificate(): CertificateEntry {
     category: '',
     name: '',
     organization: '',
+    month: '',
     year: '',
     credentialUrl: '',
     detail: '',
+    competitiveScale: '',
+  };
+}
+
+export function createEmptyPersonalSkill(): PersonalSkillEntry {
+  return {
+    id: createEntryId('pskill'),
+    name: '',
+    evidenceSourceId: '',
+    evidenceNote: '',
   };
 }
 
@@ -130,9 +147,12 @@ export function createEmptyCustomSection(): CustomSection {
 export function createEmptyDraft(): CVDraft {
   return {
     version: 1,
+    cvMode: 'cads',
     isExample: false,
     contact: {
       fullName: '',
+      preferredFirstName: '',
+      preferredLastName: '',
       targetRole: '',
       city: '',
       country: '',
@@ -141,17 +161,21 @@ export function createEmptyDraft(): CVDraft {
       linkedinUrl: '',
       githubUrl: '',
       portfolioUrl: '',
+      behanceUrl: '',
       otherLinks: [],
     },
     objective: {
       mode: 'guided',
       text: '',
       builder: {
+        academicYear: 'Final-year',
         targetRole: '',
         degreeField: '',
         universityName: '',
         graduationStatus: 'expected',
         graduationDateLabel: '',
+        skillOne: '',
+        skillTwo: '',
         selectedSourceId: '',
         entryType: 'project',
         entryTitle: '',
@@ -164,17 +188,25 @@ export function createEmptyDraft(): CVDraft {
     education: [],
     noExperienceYet: false,
     experience: [],
+    noProjectsYet: false,
     projects: [],
     noCertificatesYet: false,
     certificates: [],
     skills: {
       technical: [],
       categories: [],
+      personal: [],
     },
     languages: [],
     extracurriculars: [],
     customSections: [],
     sectionOrder: [...DEFAULT_SECTION_ORDER],
+    customFilenameStem: '',
+    jobDescription: '',
+    typography: {
+      bodyFontSizePt: 11,
+      fontFamily: 'Arial',
+    },
   };
 }
 
@@ -294,6 +326,69 @@ export interface LoadDraftResult {
   message?: string;
 }
 
+export function migrateDraft(parsed: CVDraft): CVDraft {
+  const hasLegacyCustomOnlyContent =
+    (parsed.customSections?.length ?? 0) > 0 || parsed.extracurriculars.length > 0;
+  return {
+    ...parsed,
+    cvMode: parsed.cvMode === 'custom' || parsed.cvMode === 'cads'
+      ? parsed.cvMode
+      : hasLegacyCustomOnlyContent
+        ? 'custom'
+        : 'cads',
+    noProjectsYet: Boolean(parsed.noProjectsYet),
+    customFilenameStem: typeof parsed.customFilenameStem === 'string' ? parsed.customFilenameStem : '',
+    jobDescription: typeof parsed.jobDescription === 'string' ? parsed.jobDescription : '',
+    typography: parsed.typography
+      ? {
+          bodyFontSizePt: ([10.5, 11, 11.5, 12].includes(parsed.typography.bodyFontSizePt)
+            ? parsed.typography.bodyFontSizePt
+            : 11) as 10.5 | 11 | 11.5 | 12,
+          fontFamily: parsed.typography.fontFamily === 'Calibri' ? 'Calibri' : 'Arial',
+        }
+      : { bodyFontSizePt: 11, fontFamily: 'Arial' },
+    contact: {
+      ...parsed.contact,
+      preferredFirstName: parsed.contact.preferredFirstName ?? '',
+      preferredLastName: parsed.contact.preferredLastName ?? '',
+      behanceUrl: parsed.contact.behanceUrl ?? '',
+      otherLinks: Array.isArray(parsed.contact.otherLinks) ? parsed.contact.otherLinks : [],
+    },
+    objective: {
+      ...parsed.objective,
+      builder: {
+        academicYear: 'Final-year',
+        skillOne: '',
+        skillTwo: '',
+        ...parsed.objective.builder,
+      },
+    },
+    education: parsed.education.map((edu) => ({
+      programme: '',
+      ...edu,
+    })),
+    projects: parsed.projects.map((proj) => ({
+      portfolioUrl: '',
+      problem: '',
+      individualResponsibility: '',
+      results: '',
+      ...proj,
+    })),
+    certificates: parsed.certificates.map((cert) => ({
+      month: '',
+      competitiveScale: '',
+      ...cert,
+    })),
+    skills: {
+      technical: Array.isArray(parsed.skills.technical) ? parsed.skills.technical : [],
+      categories: Array.isArray(parsed.skills.categories) ? parsed.skills.categories : [],
+      personal: Array.isArray(parsed.skills.personal) ? parsed.skills.personal : [],
+    },
+    customSections: Array.isArray(parsed.customSections) ? parsed.customSections : [],
+    sectionOrder: Array.isArray(parsed.sectionOrder) ? parsed.sectionOrder : [...DEFAULT_SECTION_ORDER],
+  };
+}
+
 export function loadSavedDraft(storageArg?: Storage | null): LoadDraftResult {
   const storage = storageArg === undefined ? getDefaultStorage() : storageArg;
   if (!storage) {
@@ -316,13 +411,7 @@ export function loadSavedDraft(storageArg?: Storage | null): LoadDraftResult {
         message: 'Saved draft data was invalid and could not be loaded. Started with an empty draft.',
       };
     }
-    const hydrated: CVDraft = {
-      ...parsed,
-      contact: {
-        ...parsed.contact,
-        otherLinks: Array.isArray(parsed.contact.otherLinks) ? parsed.contact.otherLinks : [],
-      },
-    };
+    const hydrated = migrateDraft(parsed);
     return { draft: hydrated, status: 'loaded', message: 'Loaded saved draft from browser storage.' };
   } catch {
     return {

@@ -6,6 +6,8 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { CvPreview } from './components/CvPreview';
 import { FeedbackModal } from './components/FeedbackModal';
 import { ImportCvModal } from './components/ImportCvModal';
+import { JobTailoringPanel } from './components/JobTailoringPanel';
+import { ReviewBeforeExportPanel } from './components/ReviewBeforeExportPanel';
 import {
   CertificatesSection,
   ContactSection,
@@ -125,13 +127,43 @@ export function App() {
 
   const normalizedCv = useMemo(() => normalizeCV(draft), [draft]);
 
+  const cvMode = draft.cvMode ?? 'cads';
+
+  const evidenceOptions = useMemo(
+    () => [
+      ...draft.experience
+        .filter((e) => e.role.trim())
+        .map((e) => ({
+          id: e.id,
+          label: `Experience: ${e.role.trim()}${e.organization.trim() ? ` (${e.organization.trim()})` : ''}`,
+        })),
+      ...draft.projects
+        .filter((p) => p.title.trim())
+        .map((p) => ({
+          id: p.id,
+          label: `Project: ${p.title.trim()}`,
+        })),
+      ...draft.education
+        .filter((e) => e.academicActivities.trim())
+        .map((e) => ({
+          id: e.id,
+          label: `Student activities: ${e.academicActivities.trim().slice(0, 48)}`,
+        })),
+    ],
+    [draft.experience, draft.projects, draft.education],
+  );
+
+  const hasCustomOnlyContent = (draft.customSections?.length ?? 0) > 0;
+
   const editorSectionOrder = useMemo(
     () =>
-      resolveSectionOrder(
-        draft.sectionOrder,
-        (draft.customSections ?? []).map((s) => s.id),
-      ),
-    [draft.sectionOrder, draft.customSections],
+      cvMode === 'cads'
+        ? ['objective', 'education', 'extracurriculars', 'experience', 'projects', 'certificates', 'skills']
+        : resolveSectionOrder(
+            draft.sectionOrder,
+            (draft.customSections ?? []).map((s) => s.id),
+          ),
+    [cvMode, draft.sectionOrder, draft.customSections],
   );
 
   const handleAddCustomSection = () => {
@@ -331,11 +363,6 @@ export function App() {
         `Please fix ${errors.length} validation ${errors.length === 1 ? 'issue' : 'issues'} before exporting. First issue: ${errors[0].message}`,
       );
       focusField(errors[0].fieldId);
-      return;
-    }
-
-    if (!isCvUnlocked) {
-      requestFeedbackModal();
       return;
     }
 
@@ -679,10 +706,98 @@ export function App() {
           id="cv-editor-main"
           className={`editor-pane ${mobileView === 'preview' ? 'mobile-hidden' : ''}`}
         >
+          <div className="cads-mode-bar" role="region" aria-label="CV mode and document typography">
+            <div className="mode-switch" role="group" aria-label="CV mode selector">
+              <button
+                type="button"
+                className={`btn btn-small ${cvMode === 'cads' ? 'btn-primary' : 'btn-secondary'}`}
+                aria-pressed={cvMode === 'cads'}
+                onClick={() => updateDraft((prev) => ({ ...prev, cvMode: 'cads' }))}
+              >
+                CADS Student Mode (Default)
+              </button>
+              <button
+                type="button"
+                className={`btn btn-small ${cvMode === 'custom' ? 'btn-primary' : 'btn-secondary'}`}
+                aria-pressed={cvMode === 'custom'}
+                onClick={() => updateDraft((prev) => ({ ...prev, cvMode: 'custom' }))}
+              >
+                Custom Mode
+              </button>
+            </div>
+
+            <div className="typography-controls">
+              <label htmlFor="cv-font-family" className="sr-only">
+                Document font
+              </label>
+              <select
+                id="cv-font-family"
+                value={draft.typography?.fontFamily ?? 'Arial'}
+                onChange={(e) =>
+                  updateDraft((prev) => ({
+                    ...prev,
+                    typography: {
+                      bodyFontSizePt: prev.typography?.bodyFontSizePt ?? 11,
+                      fontFamily: e.target.value as 'Arial' | 'Calibri',
+                    },
+                  }))
+                }
+              >
+                <option value="Arial">Font: Arial</option>
+                <option value="Calibri">Font: Calibri</option>
+              </select>
+
+              <label htmlFor="cv-font-size" className="sr-only">
+                Body font size
+              </label>
+              <select
+                id="cv-font-size"
+                value={String(draft.typography?.bodyFontSizePt ?? 11)}
+                onChange={(e) =>
+                  updateDraft((prev) => ({
+                    ...prev,
+                    typography: {
+                      fontFamily: prev.typography?.fontFamily ?? 'Arial',
+                      bodyFontSizePt: Number(e.target.value) as 10.5 | 11 | 11.5 | 12,
+                    },
+                  }))
+                }
+              >
+                <option value="10.5">Body: 10.5 pt</option>
+                <option value="11">Body: 11 pt (CADS default)</option>
+                <option value="11.5">Body: 11.5 pt</option>
+                <option value="12">Body: 12 pt</option>
+              </select>
+            </div>
+          </div>
+
           <p className="required-legend">
+            {cvMode === 'cads'
+              ? 'CADS Student Mode follows the SUTech CADS Student Toolkit structure (Profile, Education, Experience, Projects, Certificates and awards, Skills) — not officially endorsed or certified by CADS.'
+              : 'Custom Mode enables custom sections, custom section ordering, and standalone Languages / Extracurricular sections.'}{' '}
             Fields marked with <span className="required-star">*</span> are required for export.
-            Drafts are only stored locally when you click <strong>Save Draft</strong>.
           </p>
+
+          {cvMode === 'cads' && hasCustomOnlyContent && (
+            <div className="mode-preserve-banner" role="note">
+              <strong>Custom-mode entries preserved:</strong> Your{' '}
+              {[
+                draft.extracurriculars.length > 0 ? 'Extracurricular Activities' : '',
+                (draft.customSections?.length ?? 0) > 0 ? 'Custom Sections' : '',
+              ]
+                .filter(Boolean)
+                .join(' and ')}{' '}
+              are safely kept in your draft. In CADS mode, include student activity roles under{' '}
+              <strong>Experience</strong> or <strong>Education → Student activities</strong>, or
+              switch back to <strong>Custom Mode</strong> anytime without data loss.
+            </div>
+          )}
+
+          <JobTailoringPanel
+            jobDescription={draft.jobDescription ?? ''}
+            cv={normalizedCv}
+            onChange={(jobDescription) => updateDraft((prev) => ({ ...prev, jobDescription }))}
+          />
 
           {hasAttemptedExport && validationErrors.length > 0 && (
             <div className="validation-summary" role="alert" aria-labelledby="validation-summary-h">
@@ -737,6 +852,7 @@ export function App() {
               return (
                 <ExperienceSection
                   key="experience"
+                  cvMode={cvMode}
                   noExperienceYet={draft.noExperienceYet}
                   entries={draft.experience}
                   errors={errorMap}
@@ -751,8 +867,12 @@ export function App() {
               return (
                 <ProjectsSection
                   key="projects"
+                  noProjectsYet={Boolean(draft.noProjectsYet)}
                   entries={draft.projects}
                   errors={errorMap}
+                  onToggleNone={(noProjectsYet) =>
+                    updateDraft((prev) => ({ ...prev, noProjectsYet }))
+                  }
                   onChange={(projects) => updateDraft((prev) => ({ ...prev, projects }))}
                 />
               );
@@ -775,7 +895,11 @@ export function App() {
               return (
                 <SkillsSection
                   key="skills"
+                  cvMode={cvMode}
                   skills={draft.skills}
+                  languages={draft.languages}
+                  onChangeLanguages={(languages) => updateDraft((prev) => ({ ...prev, languages }))}
+                  evidenceOptions={evidenceOptions}
                   errors={errorMap}
                   onChange={(skills) => updateDraft((prev) => ({ ...prev, skills }))}
                 />
@@ -827,25 +951,37 @@ export function App() {
             );
           })}
 
-          <section className="editor-section add-custom-section-box">
-            <div className="section-header-row">
-              <h2>Add a Custom Section</h2>
-              <span className="section-optional-tag">Optional</span>
-            </div>
-            <p className="field-hint">
-              Need a section such as <strong>Publications</strong>, <strong>Research</strong>,{' '}
-              <strong>Open Source</strong>, or <strong>Volunteering</strong>? Add it below and use
-              the <strong>↑</strong> / <strong>↓</strong> arrows to move it to your preferred
-              location in the CV.
-            </p>
-            <button
-              type="button"
-              className="btn btn-teal"
-              onClick={handleAddCustomSection}
-            >
-              + Add New Section
-            </button>
-          </section>
+          {cvMode === 'custom' && (
+            <section className="editor-section add-custom-section-box">
+              <div className="section-header-row">
+                <h2>Add a Custom Section</h2>
+                <span className="section-optional-tag">Optional</span>
+              </div>
+              <p className="field-hint">
+                Need a section such as <strong>Publications</strong>, <strong>Research</strong>,{' '}
+                <strong>Open Source</strong>, or <strong>Volunteering</strong>? Add it below and use
+                the <strong>↑</strong> / <strong>↓</strong> arrows to move it to your preferred
+                location in the CV.
+              </p>
+              <button
+                type="button"
+                className="btn btn-teal"
+                onClick={handleAddCustomSection}
+              >
+                + Add New Section
+              </button>
+            </section>
+          )}
+
+          <ReviewBeforeExportPanel
+            draft={draft}
+            cv={normalizedCv}
+            pdfPageCount={pdfPageCount}
+            onJumpToField={focusField}
+            onChangeFilenameStem={(customFilenameStem) =>
+              updateDraft((prev) => ({ ...prev, customFilenameStem }))
+            }
+          />
         </div>
 
         <aside

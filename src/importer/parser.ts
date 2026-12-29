@@ -172,6 +172,11 @@ function detectSectionHeading(line: ImportedLine): SectionKey | null {
     .trim();
   if (!cleaned) return null;
 
+  // Do not treat inline "Label: value" sub-rows (e.g., "Personal: ...", "Languages: ...", "Technical: ...") as section headings
+  if (/^(?:personal(?:\s+skills?)?|languages?|technical(?:\s+skills?)?)\s*:\s*\S+/i.test(cleaned)) {
+    return null;
+  }
+
   const wordCount = cleaned.split(/\s+/).length;
   if (wordCount > 7) return null;
 
@@ -668,18 +673,21 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     }
   }
 
-  // Assign extracted HTTPS URLs to LinkedIn, GitHub, Portfolio
+  // Assign extracted HTTPS URLs to LinkedIn, GitHub, Behance, Portfolio
   for (const url of contactUrls) {
     if (!draft.contact.linkedinUrl && isValidLinkedInProfileUrl(url)) {
       draft.contact.linkedinUrl = url;
     } else if (!draft.contact.githubUrl && isValidGitHubProfileUrl(url)) {
       draft.contact.githubUrl = url;
+    } else if (!draft.contact.behanceUrl && /^https:\/\/(?:www\.)?behance\.net\/.+/i.test(url)) {
+      draft.contact.behanceUrl = url;
     }
   }
   // Check portfolio & labeled additional links (e.g., "Google Scholar: https://...", "Kaggle: https://...")
   const seenExtraUrls = new Set<string>([
     draft.contact.linkedinUrl,
     draft.contact.githubUrl,
+    draft.contact.behanceUrl ?? '',
   ].filter(Boolean));
   for (const line of contactLines) {
     const labeledRe = /([A-Za-z][A-Za-z0-9\s.-]{1,32}):\s*(https:\/\/[^\s<>)"'\]|]+)/g;
@@ -687,7 +695,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     while ((m = labeledRe.exec(line.text)) !== null) {
       const label = m[1].trim();
       const url = m[2].replace(/[.,;:]+$/, '');
-      if (/^(?:linkedin|github)$/i.test(label) || seenExtraUrls.has(url)) continue;
+      if (/^(?:linkedin|github|behance)$/i.test(label) || seenExtraUrls.has(url)) continue;
       if (/^portfolio$/i.test(label) && !draft.contact.portfolioUrl && isValidHttpsUrl(url)) {
         draft.contact.portfolioUrl = url;
         seenExtraUrls.add(url);
@@ -1255,9 +1263,32 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   const skillLines = buckets.skills.map((l) => l.text.trim()).filter(Boolean);
   const rawSkills: string[] = [];
   const parsedCategories: NonNullable<CVDraft['skills']['categories']> = [];
-  const genericSkillPrefixRe = /^(?:technical\s+skills?|skills?|additional|other)$/i;
+  const parsedPersonal: NonNullable<CVDraft['skills']['personal']> = [];
+  const genericSkillPrefixRe = /^(?:technical(?:\s+skills?)?|skills?|additional|other)$/i;
 
   for (const line of skillLines) {
+    // Handle combined CADS Skills subsections ("Languages: ..." / "Personal: ..." / "Personal skills: ...")
+    const subLangMatch = line.match(/^languages?\s*(?:—|–|:)\s+(.+)$/i);
+    if (subLangMatch) {
+      buckets.languages.push({ text: subLangMatch[1].trim(), page: 1, isBullet: false });
+      continue;
+    }
+    const subPersonalMatch = line.match(/^personal(?:\s+skills?)?\s*(?:—|–|:)\s+(.+)$/i);
+    if (subPersonalMatch) {
+      for (const item of subPersonalMatch[1].split(/\s*[,;|•]\s*/)) {
+        const clean = item.trim();
+        if (clean) {
+          parsedPersonal.push({
+            id: createEntryId('imp-pskill'),
+            name: clean,
+            evidenceSourceId: '',
+            evidenceNote: '',
+          });
+        }
+      }
+      continue;
+    }
+
     const labelMatch = line.match(/^([^,;—–:]{2,45})(?:\s*(?:—|–|:)\s+|\s{2,})(.+)$/);
     if (labelMatch) {
       const catName = labelMatch[1].trim();
@@ -1296,6 +1327,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
   draft.skills.categories = parsedCategories;
   draft.skills.technical = deduplicateSkills(rawSkills);
+  draft.skills.personal = parsedPersonal;
   if (draft.skills.categories.length === 0 && draft.skills.technical.length === 0) {
     needsReview['skills-technical'] = 'No technical skills were detected—please add at least one.';
   }
@@ -1303,6 +1335,24 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   // --- 8. Languages ---
   const langLines = buckets.languages.map((l) => l.text.trim()).filter(Boolean);
   for (const line of langLines) {
+    const inlinePersonal = line.match(/^personal\s+skills?\s*(?:—|–|:)\s+(.+)$/i);
+    if (inlinePersonal) {
+      for (const item of inlinePersonal[1].split(/\s*[,;|•]\s*/)) {
+        const clean = item.trim();
+        if (clean) {
+          draft.skills.personal = [
+            ...(draft.skills.personal ?? []),
+            {
+              id: createEntryId('imp-pskill'),
+              name: clean,
+              evidenceSourceId: '',
+              evidenceNote: '',
+            },
+          ];
+        }
+      }
+      continue;
+    }
     const parts: string[] = [];
     let current = '';
     let depth = 0;

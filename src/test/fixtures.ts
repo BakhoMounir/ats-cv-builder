@@ -3,6 +3,7 @@ import type { CVDraft } from '../model/types';
 export function createMinimalStudentDraft(): CVDraft {
   return {
     version: 1,
+    cvMode: 'custom',
     isExample: false,
     contact: {
       fullName: 'Nadia Hassan',
@@ -79,6 +80,7 @@ export function createMinimalStudentDraft(): CVDraft {
 export function createLongSyntheticDraft(): CVDraft {
   return {
     version: 1,
+    cvMode: 'custom',
     isExample: false,
     contact: {
       fullName: 'José García-López',

@@ -1,4 +1,4 @@
-import { buildExportFilename } from '../model/normalize';
+import { buildCadsFilename } from '../model/normalize';
 import type { NormalizedCV } from '../model/types';
 import { generateDocxBlob } from './docx';
 import { generatePdf, type PdfGenerationResult } from './pdf';
@@ -35,7 +35,7 @@ export async function exportCvAsPdf(
   pageCount: number;
 }> {
   const { bytes, pageCount } = precomputed ?? (await generatePdf(cv));
-  const filename = buildExportFilename(cv.contact.fullName, 'pdf');
+  const filename = buildCadsFilename(cv, 'pdf');
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: MIME_TYPES.pdf });
   triggerBlobDownload(blob, filename);
   return { filename, pageCount };
@@ -44,14 +44,14 @@ export async function exportCvAsPdf(
 export async function exportCvAsDocx(cv: NormalizedCV): Promise<{ filename: string }> {
   const rawBlob = await generateDocxBlob(cv);
   const blob = new Blob([rawBlob], { type: MIME_TYPES.docx });
-  const filename = buildExportFilename(cv.contact.fullName, 'docx');
+  const filename = buildCadsFilename(cv, 'docx');
   triggerBlobDownload(blob, filename);
   return { filename };
 }
 
 export function exportCvAsTxt(cv: NormalizedCV): { filename: string } {
   const text = generatePlainText(cv);
-  const filename = buildExportFilename(cv.contact.fullName, 'txt');
+  const filename = buildCadsFilename(cv, 'txt');
   const blob = new Blob([text], { type: MIME_TYPES.txt });
   triggerBlobDownload(blob, filename);
   return { filename };

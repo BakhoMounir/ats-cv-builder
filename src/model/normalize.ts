@@ -1,7 +1,9 @@
 import { MONTHS } from './constants';
 import {
+  CADS_SECTION_ORDER,
   DEFAULT_SECTION_ORDER,
   type CVDraft,
+  type CVMode,
   type EducationEntry,
   type NormalizedCV,
   type NormalizedCustomSection,
@@ -77,15 +79,29 @@ export function formatDateRange(
   return start || end;
 }
 
-export function formatGpaIfEligible(entry: EducationEntry): string | null {
-  if (entry.gpaStatus !== 'above_or_equal_3') return null;
+export function formatGpaIfEligible(
+  entry: EducationEntry,
+  cvMode: CVMode = 'cads',
+): string | null {
+  if (entry.gpaStatus === 'unavailable') return null;
   const earned = parseFiniteDecimal(entry.gpaEarned);
   const scale = parseFiniteDecimal(entry.gpaScale);
   if (earned === null || scale === null) return null;
   if (scale <= 0 || earned < 0 || earned > scale) return null;
-  // Compare original parsed value to 3.00 BEFORE any rounding
+  // In CADS mode (or when explicitly 'include'), display official registrar CGPA without hiding < 3.00
+  if (cvMode === 'cads' || entry.gpaStatus === 'include') {
+    return `CGPA ${earned.toFixed(2)}/${scale.toFixed(2)}`;
+  }
+  if (entry.gpaStatus !== 'above_or_equal_3') return null;
   if (earned < 3.0) return null;
   return `GPA ${earned.toFixed(2)}/${scale.toFixed(2)}`;
+}
+
+export function countCourseworkItems(raw: string): number {
+  return raw
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean).length;
 }
 
 export function deduplicateSkills(skills: ReadonlyArray<string>): string[] {
@@ -102,8 +118,16 @@ export function deduplicateSkills(skills: ReadonlyArray<string>): string[] {
   return result;
 }
 
-function cleanBullets(bullets: ReadonlyArray<string>): string[] {
+export function cleanBullets(bullets: ReadonlyArray<string>): string[] {
   return bullets.map((b) => b.trim()).filter((b) => b.length > 0);
+}
+
+function yearMonthSortValue(year: string, month: string, isOngoing = false): number {
+  if (isOngoing) return 999999;
+  const y = Number.parseInt(year.trim(), 10);
+  const m = Number.parseInt(month.trim(), 10);
+  if (!Number.isFinite(y)) return 0;
+  return y * 100 + (Number.isFinite(m) && m >= 1 && m <= 12 ? m : 0);
 }
 
 export function normalizeUrlText(raw: string): string {
@@ -111,7 +135,14 @@ export function normalizeUrlText(raw: string): string {
 }
 
 export function normalizeCV(draft: CVDraft): NormalizedCV {
+  const cvMode: CVMode = draft.cvMode ?? 'cads';
+  const typography = {
+    bodyFontSizePt: draft.typography?.bodyFontSizePt ?? 11,
+    fontFamily: draft.typography?.fontFamily ?? 'Arial',
+  } as const;
   const fullName = draft.contact.fullName.trim();
+  const preferredFirstName = (draft.contact.preferredFirstName ?? '').trim();
+  const preferredLastName = (draft.contact.preferredLastName ?? '').trim();
   const targetRole = draft.contact.targetRole.trim();
   const city = draft.contact.city.trim();
   const country = draft.contact.country.trim();
@@ -132,6 +163,10 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
   if (portfolio) {
     links.push({ label: 'Portfolio', text: portfolio, url: portfolio });
   }
+  const behance = normalizeUrlText(draft.contact.behanceUrl ?? '');
+  if (behance) {
+    links.push({ label: 'Behance', text: behance, url: behance });
+  }
   for (const extraLink of draft.contact.otherLinks ?? []) {
     const url = normalizeUrlText(extraLink.url);
     const label = extraLink.label.trim();
@@ -142,103 +177,142 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
 
   const objective = draft.objective.text.trim().replace(/\s+/g, ' ');
 
-  const education = draft.education
-    .filter(
-      (e) =>
-        e.degreeName.trim() ||
-        e.universityName.trim() ||
-        e.graduationYear.trim(),
-    )
-    .map((e) => {
-      const baseDate = formatMonthYear(e.graduationMonth, e.graduationYear);
-      const dateLabel = baseDate
-        ? e.isExpectedGraduation
-          ? `Expected ${baseDate}`
-          : baseDate
-        : '';
-      return {
-        id: e.id,
-        degreeName: e.degreeName.trim(),
-        universityName: e.universityName.trim(),
-        dateLabel,
-        gpaText: formatGpaIfEligible(e),
-        relevantCoursework: e.relevantCoursework.trim() || null,
-        academicActivities: e.academicActivities.trim() || null,
-      };
-    });
-
-  const experience = draft.noExperienceYet
-    ? []
-    : draft.experience
-        .filter(
-          (e) =>
-            e.role.trim() ||
-            e.organization.trim() ||
-            cleanBullets(e.bullets).length > 0,
+  const rawEducation = draft.education.filter(
+    (e) =>
+      e.degreeName.trim() ||
+      e.universityName.trim() ||
+      e.graduationYear.trim(),
+  );
+  const sortedEducation =
+    cvMode === 'cads'
+      ? [...rawEducation].sort(
+          (a, b) =>
+            yearMonthSortValue(b.graduationYear, b.graduationMonth, false) -
+            yearMonthSortValue(a.graduationYear, a.graduationMonth, false),
         )
-        .map((e) => {
-          const organization = e.organization.trim();
-          const loc = e.location.trim();
-          const organizationLine = [organization, loc].filter(Boolean).join(', ');
-          return {
-            id: e.id,
-            role: e.role.trim(),
-            organization,
-            location: loc,
-            organizationLine,
-            dateLabel: formatDateRange(
-              e.startMonth,
-              e.startYear,
-              e.endMonth,
-              e.endYear,
-              e.isPresent,
-            ),
-            bullets: cleanBullets(e.bullets),
-          };
-        });
+      : rawEducation;
 
-  const projects = draft.projects
-    .filter((p) => p.title.trim() || cleanBullets(p.bullets).length > 0)
-    .map((p) => {
-      const title = p.title.trim();
-      const projectType = p.projectType.trim() || null;
-      const titleLine = projectType ? `${title} (${projectType})` : title;
-      const dateLabel = p.isInProgress
-        ? 'In progress'
-        : formatMonthYear(p.completionMonth, p.completionYear);
-      const url = normalizeUrlText(p.url) || null;
-      return {
-        id: p.id,
-        title,
-        projectType,
-        titleLine,
-        dateLabel,
-        technologies: p.technologies.trim() || null,
-        url,
-        bullets: cleanBullets(p.bullets),
-      };
-    });
+  const education = sortedEducation.map((e) => {
+    const baseDate = formatMonthYear(e.graduationMonth, e.graduationYear);
+    const dateLabel = baseDate
+      ? e.isExpectedGraduation
+        ? `Expected ${baseDate}`
+        : baseDate
+      : '';
+    return {
+      id: e.id,
+      degreeName: e.degreeName.trim(),
+      programme: (e.programme ?? '').trim(),
+      universityName: e.universityName.trim(),
+      dateLabel,
+      gpaText: formatGpaIfEligible(e, cvMode),
+      relevantCoursework: e.relevantCoursework.trim() || null,
+      academicActivities: e.academicActivities.trim() || null,
+    };
+  });
 
-  const certificates = draft.noCertificatesYet
+  const rawExperience = draft.noExperienceYet
     ? []
-    : draft.certificates
-        .filter((c) => c.name.trim() || c.organization.trim())
-        .map((c) => {
-          const name = c.name.trim();
-          const category = c.category.trim();
-          const titleLine = category ? `${name} (${category})` : name;
-          const credentialUrl = normalizeUrlText(c.credentialUrl) || null;
+    : draft.experience.filter(
+        (e) =>
+          e.role.trim() ||
+          e.organization.trim() ||
+          cleanBullets(e.bullets).length > 0,
+      );
+  const sortedExperience =
+    cvMode === 'cads'
+      ? [...rawExperience].sort((a, b) => {
+          const endDiff =
+            yearMonthSortValue(b.endYear, b.endMonth, b.isPresent) -
+            yearMonthSortValue(a.endYear, a.endMonth, a.isPresent);
+          if (endDiff !== 0) return endDiff;
+          return (
+            yearMonthSortValue(b.startYear, b.startMonth, false) -
+            yearMonthSortValue(a.startYear, a.startMonth, false)
+          );
+        })
+      : rawExperience;
+
+  const experience = sortedExperience.map((e) => {
+    const organization = e.organization.trim();
+    const loc = e.location.trim();
+    const organizationLine = [organization, loc].filter(Boolean).join(', ');
+    return {
+      id: e.id,
+      role: e.role.trim(),
+      organization,
+      location: loc,
+      organizationLine,
+      dateLabel: formatDateRange(
+        e.startMonth,
+        e.startYear,
+        e.endMonth,
+        e.endYear,
+        e.isPresent,
+      ),
+      bullets: cleanBullets(e.bullets),
+    };
+  });
+
+  const projects = draft.noProjectsYet
+    ? []
+    : draft.projects
+        .filter((p) => p.title.trim() || cleanBullets(p.bullets).length > 0)
+        .map((p) => {
+          const title = p.title.trim();
+          const projectType = p.projectType.trim() || null;
+          const titleLine = projectType ? `${title} (${projectType})` : title;
+          const dateLabel = p.isInProgress
+            ? 'In progress'
+            : formatMonthYear(p.completionMonth, p.completionYear);
+          const url = normalizeUrlText(p.url) || null;
+          const portfolioUrl = normalizeUrlText(p.portfolioUrl ?? '') || null;
           return {
-            id: c.id,
-            name,
-            category,
+            id: p.id,
+            title,
+            projectType,
             titleLine,
-            organization: c.organization.trim(),
-            year: c.year.trim(),
-            detail: c.detail.trim() || null,
-            credentialUrl,
+            dateLabel,
+            technologies: p.technologies.trim() || null,
+            url,
+            portfolioUrl,
+            bullets: cleanBullets(p.bullets),
           };
         });
+
+  const rawCertificates = draft.noCertificatesYet
+    ? []
+    : draft.certificates.filter((c) => c.name.trim() || c.organization.trim());
+  const sortedCertificates =
+    cvMode === 'cads'
+      ? [...rawCertificates].sort(
+          (a, b) =>
+            yearMonthSortValue(b.year, b.month ?? '', false) -
+            yearMonthSortValue(a.year, a.month ?? '', false),
+        )
+      : rawCertificates;
+
+  const certificates = sortedCertificates.map((c) => {
+    const name = c.name.trim();
+    const category = c.category.trim();
+    const titleLine = category ? `${name} (${category})` : name;
+    const credentialUrl = normalizeUrlText(c.credentialUrl) || null;
+    const dateLabel = formatMonthYear(c.month ?? '', c.year);
+    const competitiveScale = (c.competitiveScale ?? '').trim() || null;
+    const detail = c.detail.trim() || null;
+    return {
+      id: c.id,
+      name,
+      category,
+      titleLine,
+      organization: c.organization.trim(),
+      dateLabel,
+      year: c.year.trim(),
+      detail,
+      competitiveScale,
+      credentialUrl,
+    };
+  });
 
   const normalizedCategories = (draft.skills.categories ?? [])
     .map((cat) => ({
@@ -248,9 +322,19 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     }))
     .filter((cat) => cat.items.length > 0);
 
+  const personalSkills = (draft.skills.personal ?? [])
+    .map((p) => ({
+      id: p.id,
+      name: p.name.trim(),
+      evidenceSourceId: (p.evidenceSourceId ?? '').trim() || null,
+      evidenceNote: (p.evidenceNote ?? '').trim() || null,
+    }))
+    .filter((p) => p.name.length > 0);
+
   const skills = {
     technical: deduplicateSkills(draft.skills.technical),
     categories: normalizedCategories,
+    personal: cvMode === 'cads' ? personalSkills.slice(0, 3) : personalSkills,
   };
 
   const languages = draft.languages
@@ -301,14 +385,32 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     }))
     .filter((sec) => sec.title && sec.entries.length > 0);
 
-  const sectionOrder = resolveSectionOrder(
-    draft.sectionOrder,
-    customSections.map((s) => s.id),
-  );
+  const sectionOrder =
+    cvMode === 'cads'
+      ? [...CADS_SECTION_ORDER]
+      : resolveSectionOrder(
+          draft.sectionOrder,
+          customSections.map((s) => s.id),
+        );
+
+  const programme =
+    education[0]?.programme ||
+    draft.objective.builder.degreeField.trim() ||
+    education[0]?.degreeName
+      .replace(/^Bachelor\s+of\s+(?:Engineering\s+)?Technology\s*(?:\([^)]+\))?\s*(?:in\s+)?/i, '')
+      .replace(/^B\.?Tech\.?\s*(?:in\s+)?/i, '')
+      .replace(/^B\.?Sc\.?\s*(?:in\s+)?/i, '')
+      .trim() ||
+    '';
 
   return {
+    cvMode,
+    programme,
+    typography,
     contact: {
       fullName,
+      preferredFirstName,
+      preferredLastName,
       targetRole,
       location,
       email,
@@ -325,6 +427,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     extracurriculars,
     customSections,
     sectionOrder,
+    customFilenameStem: (draft.customFilenameStem ?? '').trim(),
   };
 }
 
@@ -346,4 +449,27 @@ export function buildExportFilename(
   ext: 'pdf' | 'docx' | 'txt',
 ): string {
   return `${sanitizeFilenameStem(fullName)}_CV.${ext}`;
+}
+
+export function buildCadsFilename(
+  cv: NormalizedCV,
+  ext: 'pdf' | 'docx' | 'txt',
+): string {
+  if (cv.customFilenameStem) {
+    const cleanCustom = sanitizeFilenameStem(
+      cv.customFilenameStem.replace(/\.(?:pdf|docx|txt)$/i, ''),
+    );
+    return `${cleanCustom}.${ext}`;
+  }
+  const nameTokens = cv.contact.fullName.trim().split(/\s+/).filter(Boolean);
+  const firstName = cv.contact.preferredFirstName || nameTokens[0] || 'Student';
+  const lastName =
+    cv.contact.preferredLastName ||
+    (nameTokens.length > 1 ? nameTokens[nameTokens.length - 1] : '');
+  const namePart = [firstName, lastName].filter(Boolean).join('_');
+  const progPart = cv.programme ? sanitizeFilenameStem(cv.programme) : '';
+  const stem = progPart
+    ? `${sanitizeFilenameStem(namePart)}_${progPart}_CV`
+    : `${sanitizeFilenameStem(namePart)}_CV`;
+  return `${stem}.${ext}`;
 }

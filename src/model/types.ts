@@ -1,18 +1,32 @@
-export type GpaStatus = 'above_or_equal_3' | 'below_3' | 'unavailable';
+export type CVMode = 'cads' | 'custom';
+
+export type GpaStatus = 'include' | 'above_or_equal_3' | 'below_3' | 'unavailable';
 
 export type EntryPriority = 'key' | 'supporting';
 
 export type ObjectiveMode = 'guided' | 'manual';
 
-export type ObjectiveEntryType = 'project' | 'internship' | 'research' | 'experience';
+export type ObjectiveEntryType =
+  | 'project'
+  | 'internship'
+  | 'research'
+  | 'experience'
+  | 'competition'
+  | 'lab';
 
 export type ObjectiveGraduationStatus = 'expected' | 'graduated';
 
 export type ProjectType =
   | ''
-  | 'Coursework'
-  | 'Research'
   | 'Graduation project'
+  | 'Semester project'
+  | 'Coursework'
+  | 'Laboratory assignment'
+  | 'Workshop'
+  | 'Studio project'
+  | 'Competition'
+  | 'Personal project'
+  | 'Research'
   | 'Independent'
   | 'Other';
 
@@ -22,14 +36,17 @@ export type CertificateCategory =
   | 'Professional certification'
   | 'Training diploma'
   | 'Scholarship'
+  | "Dean's List"
   | 'University honor'
   | 'Hackathon / competition placement'
+  | 'Leadership / committee role'
   | 'Other professional distinction';
 
 export type LanguageProficiency =
   | ''
   | 'Native'
   | 'Fluent'
+  | 'Advanced'
   | 'Intermediate'
   | 'Basic'
   | 'CEFR C2'
@@ -39,6 +56,11 @@ export type LanguageProficiency =
   | 'CEFR A2'
   | 'CEFR A1';
 
+export interface DocumentTypography {
+  bodyFontSizePt: 10.5 | 11 | 11.5 | 12;
+  fontFamily: 'Arial' | 'Calibri';
+}
+
 export interface CustomLink {
   id: string;
   label: string;
@@ -47,6 +69,8 @@ export interface CustomLink {
 
 export interface ContactInfo {
   fullName: string;
+  preferredFirstName?: string;
+  preferredLastName?: string;
   targetRole: string;
   city: string;
   country: string;
@@ -55,15 +79,19 @@ export interface ContactInfo {
   linkedinUrl: string;
   githubUrl: string;
   portfolioUrl: string;
+  behanceUrl?: string;
   otherLinks: CustomLink[];
 }
 
 export interface ObjectiveBuilderAnswers {
+  academicYear?: string;
   targetRole: string;
   degreeField: string;
   universityName: string;
   graduationStatus: ObjectiveGraduationStatus;
   graduationDateLabel: string;
+  skillOne?: string;
+  skillTwo?: string;
   selectedSourceId: string;
   entryType: ObjectiveEntryType;
   entryTitle: string;
@@ -82,6 +110,7 @@ export interface CareerObjectiveDraft {
 export interface EducationEntry {
   id: string;
   degreeName: string;
+  programme?: string;
   universityName: string;
   graduationMonth: string;
   graduationYear: string;
@@ -116,6 +145,10 @@ export interface ProjectEntry {
   isInProgress: boolean;
   technologies: string;
   url: string;
+  portfolioUrl?: string;
+  problem?: string;
+  individualResponsibility?: string;
+  results?: string;
   bullets: string[];
 }
 
@@ -124,9 +157,11 @@ export interface CertificateEntry {
   category: CertificateCategory;
   name: string;
   organization: string;
+  month?: string;
   year: string;
   credentialUrl: string;
   detail: string;
+  competitiveScale?: string;
 }
 
 export interface SkillCategory {
@@ -135,9 +170,17 @@ export interface SkillCategory {
   items: string[];
 }
 
+export interface PersonalSkillEntry {
+  id: string;
+  name: string;
+  evidenceSourceId?: string;
+  evidenceNote?: string;
+}
+
 export interface SkillsDraft {
   technical: string[];
   categories?: SkillCategory[];
+  personal?: PersonalSkillEntry[];
 }
 
 export interface LanguageEntry {
@@ -159,14 +202,23 @@ export interface ExtracurricularEntry {
   bullets: string[];
 }
 
-export const DEFAULT_SECTION_ORDER = [
+export const CADS_SECTION_ORDER = [
   'objective',
   'education',
   'experience',
   'projects',
   'certificates',
   'skills',
+] as const;
+
+export const DEFAULT_SECTION_ORDER = [
+  'objective',
+  'education',
   'extracurriculars',
+  'experience',
+  'projects',
+  'certificates',
+  'skills',
   'languages',
 ] as const;
 
@@ -188,12 +240,14 @@ export interface CustomSection {
 
 export interface CVDraft {
   version: 1;
+  cvMode?: CVMode;
   isExample: boolean;
   contact: ContactInfo;
   objective: CareerObjectiveDraft;
   education: EducationEntry[];
   noExperienceYet: boolean;
   experience: ExperienceEntry[];
+  noProjectsYet?: boolean;
   projects: ProjectEntry[];
   noCertificatesYet: boolean;
   certificates: CertificateEntry[];
@@ -202,6 +256,9 @@ export interface CVDraft {
   extracurriculars: ExtracurricularEntry[];
   customSections?: CustomSection[];
   sectionOrder?: string[];
+  customFilenameStem?: string;
+  jobDescription?: string;
+  typography?: DocumentTypography;
 }
 
 export interface ValidationError {
@@ -234,6 +291,7 @@ export interface NormalizedLink {
 export interface NormalizedEducation {
   id: string;
   degreeName: string;
+  programme: string;
   universityName: string;
   dateLabel: string;
   gpaText: string | null;
@@ -259,6 +317,7 @@ export interface NormalizedProject {
   dateLabel: string;
   technologies: string | null;
   url: string | null;
+  portfolioUrl: string | null;
   bullets: string[];
 }
 
@@ -268,8 +327,10 @@ export interface NormalizedCertificate {
   category: string;
   titleLine: string;
   organization: string;
+  dateLabel: string;
   year: string;
   detail: string | null;
+  competitiveScale: string | null;
   credentialUrl: string | null;
 }
 
@@ -279,9 +340,17 @@ export interface NormalizedSkillCategory {
   items: string[];
 }
 
+export interface NormalizedPersonalSkill {
+  id: string;
+  name: string;
+  evidenceSourceId: string | null;
+  evidenceNote: string | null;
+}
+
 export interface NormalizedSkills {
   technical: string[];
   categories: NormalizedSkillCategory[];
+  personal: NormalizedPersonalSkill[];
 }
 
 export interface NormalizedLanguage {
@@ -313,8 +382,13 @@ export interface NormalizedCustomSection {
 }
 
 export interface NormalizedCV {
+  cvMode: CVMode;
+  programme: string;
+  typography: DocumentTypography;
   contact: {
     fullName: string;
+    preferredFirstName: string;
+    preferredLastName: string;
     targetRole: string;
     location: string;
     email: string;
@@ -331,4 +405,5 @@ export interface NormalizedCV {
   extracurriculars: NormalizedExtracurricular[];
   customSections: NormalizedCustomSection[];
   sectionOrder: string[];
+  customFilenameStem: string;
 }

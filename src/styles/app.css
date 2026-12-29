@@ -1385,3 +1385,187 @@ textarea[aria-invalid='true'] {
     flex-direction: column;
   }
 }
+
+/* CADS Mode, Typography, Bullet Review, Job Tailoring & Checklist */
+.cads-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.typography-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.typography-controls select {
+  width: auto;
+  min-width: 130px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+}
+
+.mode-preserve-banner {
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: var(--tag-opt-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--tag-opt-border);
+  font-size: 0.86rem;
+}
+
+.field-warning {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: #b45309;
+}
+
+[data-theme='dark'] .field-warning {
+  color: #fbbf24;
+}
+
+.bullet-review-strip {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bg-surface-alt, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+}
+
+.bullet-review-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bullet-review-label {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pill-ok {
+  color: #059669;
+  font-weight: 600;
+}
+
+.pill-warn {
+  color: #d97706;
+}
+
+.keyword-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 12px;
+}
+
+.keyword-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+[data-theme='dark'] .keyword-chip.is-matched {
+  color: #34d399;
+}
+
+.missing-keyword-list,
+.auto-checklist-list,
+.manual-checklist-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.keyword-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.keyword-bar-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.keyword-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.keyword-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.keyword-bar-fill.is-matched {
+  background: #10b981;
+}
+
+.keyword-bar-fill.is-missing {
+  background: #f59e0b;
+}
+
+.checklist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  font-size: 0.84rem;
+}
+
+.checklist-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.checklist-row.status-pass .checklist-badge {
+  color: #059669;
+  font-weight: 700;
+}
+
+.checklist-row.status-warning .checklist-badge {
+  color: #d97706;
+  font-weight: 700;
+}
+
+.checklist-row.status-error .checklist-badge {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.cads-support-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-alt, rgba(148, 163, 184, 0.08));
+  font-size: 0.84rem;
+}

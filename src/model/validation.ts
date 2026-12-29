@@ -124,8 +124,113 @@ export function countNonEmptyBullets(bullets: ReadonlyArray<string>): number {
   return bullets.filter((b) => b.trim().length > 0).length;
 }
 
+export function isValidBehanceUrl(url: string): boolean {
+  if (!isValidHttpsUrl(url)) return false;
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'behance.net' && host !== 'www.behance.net') return false;
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    return segments.length >= 1;
+  } catch {
+    return false;
+  }
+}
+
+const UNPROFESSIONAL_EMAIL_RE =
+  /(?:coolboy|hotgirl|king|queen|prince|princess|hacker|gamer|devil|angel|ninja|boss|swag|sexy|cute|lover|69|420|xxx|darklord|shadow|proplayer)/i;
+
+export function findEmailWarnings(email: string): string[] {
+  const trimmed = email.trim();
+  if (!trimmed || !isValidEmail(trimmed)) return [];
+  const warnings: string[] = [];
+  const [localPart = '', domain = ''] = trimmed.toLowerCase().split('@');
+  if (/(?:\.edu(?:\.[a-z]{2})?|\.ac\.[a-z]{2})$/i.test(domain)) {
+    warnings.push(
+      'CADS recommends using a personal email address rather than a university-only email, which may stop working after graduation.',
+    );
+  }
+  if (UNPROFESSIONAL_EMAIL_RE.test(localPart)) {
+    warnings.push(
+      'This email address may look informal to recruiters. Consider using a simple firstname.lastname@ email.',
+    );
+  }
+  return warnings;
+}
+
+export function findPhoneWarnings(phone: string, country: string): string[] {
+  const trimmed = phone.trim();
+  if (!trimmed) return [];
+  const warnings: string[] = [];
+  if (
+    (!country.trim() || /egypt/i.test(country)) &&
+    !trimmed.startsWith('+20')
+  ) {
+    warnings.push(
+      'For students in Egypt, CADS recommends using the +20 country code (for example, +20 10 0000 0000).',
+    );
+  }
+  return warnings;
+}
+
+export function isSecondarySchoolEntry(edu: { degreeName: string; universityName: string }): boolean {
+  const combined = `${edu.degreeName} ${edu.universityName}`.toLowerCase();
+  return /\b(?:high\s+school|secondary\s+school|thanaweya|igcse|gcse|american\s+diploma|ib\s+diploma|preparatory\s+school)\b/i.test(
+    combined,
+  );
+}
+
+export function findCrossSectionDuplicates(draft: CVDraft): string[] {
+  const warnings: string[] = [];
+  const expTitles = draft.experience.map((e) => e.role.trim().toLowerCase()).filter(Boolean);
+  const projTitles = draft.projects.map((p) => p.title.trim().toLowerCase()).filter(Boolean);
+  const certTitles = draft.certificates.map((c) => c.name.trim().toLowerCase()).filter(Boolean);
+
+  for (const p of projTitles) {
+    if (expTitles.some((e) => e === p)) {
+      warnings.push(`"${p}" appears in both Experience and Projects—keep it in the single most relevant section.`);
+    }
+    if (certTitles.some((c) => c === p)) {
+      warnings.push(`"${p}" appears in both Projects and Certificates—avoid duplicating the same achievement.`);
+    }
+  }
+  return warnings;
+}
+
+export function detectSensitiveOrForbiddenContent(draft: CVDraft): string[] {
+  const findings: string[] = [];
+  const allText = [
+    draft.contact.city,
+    draft.contact.country,
+    draft.objective.text,
+    ...draft.education.flatMap((e) => [e.relevantCoursework, e.academicActivities]),
+    ...draft.experience.flatMap((e) => e.bullets),
+    ...draft.projects.flatMap((p) => p.bullets),
+    ...draft.certificates.flatMap((c) => [c.detail, c.competitiveScale ?? '']),
+    ...(draft.customSections ?? []).flatMap((s) => [
+      s.title,
+      ...s.entries.flatMap((e) => [e.heading, ...e.bullets]),
+    ]),
+  ].join(' \n ');
+
+  if (/\breferences?\s+available\s+upon\s+request\b/i.test(allText)) {
+    findings.push('Remove "References available upon request"—CADS notes employers will ask when needed.');
+  }
+  if (/\b(?:expected\s+salary|salary\s+expectation|desired\s+salary)\b/i.test(allText)) {
+    findings.push('Remove salary expectations from your CV—CADS advises leaving salary out.');
+  }
+  if (/\b(?:date\s+of\s+birth|d\.o\.b\.?|marital\s+status|national\s+id|religion\s*:)\b/i.test(allText)) {
+    findings.push('Remove personal data (date of birth, religion, national ID, or marital status) for ATS and privacy.');
+  }
+  if (/\b(?:street|st\.|apt\.?|building|floor|block)\s+\d+/i.test(`${draft.contact.city} ${draft.contact.country}`)) {
+    findings.push('Use only City and Country in your contact header—omit your street address.');
+  }
+  return findings;
+}
+
 export function validateDraft(draft: CVDraft): ValidationError[] {
   const errors: ValidationError[] = [];
+  const cvMode = draft.cvMode ?? 'cads';
 
   // 1. Contact Information
   const { contact } = draft;
@@ -211,6 +316,39 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
       message: 'Portfolio URL must be a valid HTTPS link (starting with https://).',
     });
   }
+  if ((contact.behanceUrl ?? '').trim() && !isValidBehanceUrl(contact.behanceUrl ?? '')) {
+    errors.push({
+      fieldId: 'contact-behanceUrl',
+      section: 'contact',
+      message: 'Enter a valid HTTPS Behance URL (https://www.behance.net/your-username).',
+    });
+  }
+
+  // Check duplicate contact links
+  const seenLinkUrls = new Set<string>();
+  const contactLinkCandidates: Array<{ fieldId: string; url: string }> = [
+    { fieldId: 'contact-linkedinUrl', url: contact.linkedinUrl },
+    { fieldId: 'contact-githubUrl', url: contact.githubUrl },
+    { fieldId: 'contact-portfolioUrl', url: contact.portfolioUrl },
+    { fieldId: 'contact-behanceUrl', url: contact.behanceUrl ?? '' },
+    ...(contact.otherLinks ?? []).map((l, idx) => ({
+      fieldId: `contact-otherLink-${idx}-url`,
+      url: l.url,
+    })),
+  ];
+  for (const item of contactLinkCandidates) {
+    const normalized = item.url.trim().replace(/\/+$/, '').toLowerCase();
+    if (!normalized) continue;
+    if (seenLinkUrls.has(normalized)) {
+      errors.push({
+        fieldId: item.fieldId,
+        section: 'contact',
+        message: 'Duplicate profile URL detected—each link should appear only once.',
+      });
+    } else {
+      seenLinkUrls.add(normalized);
+    }
+  }
   (contact.otherLinks ?? []).forEach((link, idx) => {
     const prefix = `contact-otherLink-${idx}`;
     if (!link.label.trim()) {
@@ -235,20 +373,21 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
     }
   });
 
-  // 2. Career Objective
+  // 2. Profile / Career Objective
+  const profileLabel = cvMode === 'cads' ? 'Profile' : 'Career Objective';
   const objectiveText = draft.objective.text.trim();
   const objectiveWords = countWords(objectiveText);
   if (!objectiveText) {
     errors.push({
       fieldId: 'objective-text',
       section: 'objective',
-      message: 'Career Objective is required.',
+      message: `${profileLabel} is required.`,
     });
   } else if (objectiveWords > OBJECTIVE_MAX_WORDS) {
     errors.push({
       fieldId: 'objective-text',
       section: 'objective',
-      message: `Career Objective must be ${OBJECTIVE_MAX_WORDS} words or fewer (currently ${objectiveWords} words).`,
+      message: `${profileLabel} must be ${OBJECTIVE_MAX_WORDS} words or fewer (currently ${objectiveWords} words).`,
     });
   }
 
@@ -294,7 +433,25 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
       const hasEarned = edu.gpaEarned.trim() !== '';
       const hasScale = edu.gpaScale.trim() !== '';
 
-      if (edu.gpaStatus === 'above_or_equal_3') {
+      if (edu.gpaStatus === 'include') {
+        if (hasEarned !== hasScale) {
+          errors.push({
+            fieldId: !hasEarned ? `${prefix}-gpaEarned` : `${prefix}-gpaScale`,
+            section: 'education',
+            message: `Education #${index + 1}: Enter both your earned CGPA and the original scale (e.g., 4.30), or select "Unavailable / not applicable".`,
+          });
+        } else if (hasEarned && hasScale) {
+          const earned = parseFiniteDecimal(edu.gpaEarned);
+          const scale = parseFiniteDecimal(edu.gpaScale);
+          if (earned === null || scale === null || scale <= 0 || earned < 0 || earned > scale) {
+            errors.push({
+              fieldId: earned === null || earned < 0 ? `${prefix}-gpaEarned` : `${prefix}-gpaScale`,
+              section: 'education',
+              message: `Education #${index + 1}: Enter valid decimal numbers with a positive scale and earned CGPA between 0 and the scale.`,
+            });
+          }
+        }
+      } else if (edu.gpaStatus === 'above_or_equal_3') {
         if (!hasEarned || !hasScale) {
           errors.push({
             fieldId: !hasEarned ? `${prefix}-gpaEarned` : `${prefix}-gpaScale`,
@@ -310,7 +467,7 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
               section: 'education',
               message: `Education #${index + 1}: Enter valid decimal numbers with a positive scale and earned GPA between 0 and the scale.`,
             });
-          } else if (earned < 3.0) {
+          } else if (cvMode === 'custom' && earned < 3.0) {
             errors.push({
               fieldId: `${prefix}-gpaStatus`,
               section: 'education',
@@ -334,7 +491,7 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
               section: 'education',
               message: `Education #${index + 1}: Enter valid decimal numbers with a positive scale and earned GPA between 0 and the scale.`,
             });
-          } else if (earned >= 3.0) {
+          } else if (cvMode === 'custom' && earned >= 3.0) {
             errors.push({
               fieldId: `${prefix}-gpaStatus`,
               section: 'education',
@@ -425,26 +582,36 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
         }
       }
 
-      const limits = BULLET_LIMITS[exp.priority];
       const bulletCount = countNonEmptyBullets(exp.bullets);
-      if (bulletCount < limits.min || bulletCount > limits.max) {
-        errors.push({
-          fieldId: `${prefix}-bullet-0`,
-          section: 'experience',
-          message: `Experience #${index + 1} (${exp.priority}): Requires ${limits.min}–${limits.max} non-blank contribution bullets (currently ${bulletCount}).`,
-        });
+      if (cvMode === 'cads') {
+        if (bulletCount < 1) {
+          errors.push({
+            fieldId: `${prefix}-bullet-0`,
+            section: 'experience',
+            message: `Experience #${index + 1}: Add at least 1 non-blank achievement bullet.`,
+          });
+        }
+      } else {
+        const limits = BULLET_LIMITS[exp.priority];
+        if (bulletCount < limits.min || bulletCount > limits.max) {
+          errors.push({
+            fieldId: `${prefix}-bullet-0`,
+            section: 'experience',
+            message: `Experience #${index + 1} (${exp.priority}): Requires ${limits.min}–${limits.max} non-blank contribution bullets (currently ${bulletCount}).`,
+          });
+        }
       }
     });
   }
 
   // 5. Projects
-  if (draft.projects.length === 0) {
+  if (!draft.noProjectsYet && draft.projects.length === 0) {
     errors.push({
       fieldId: 'projects-add',
       section: 'projects',
-      message: 'Add at least one project entry.',
+      message: 'Add at least one project entry or choose "I don’t have projects to add yet."',
     });
-  } else {
+  } else if (!draft.noProjectsYet) {
     draft.projects.forEach((proj, index) => {
       const prefix = `project-${index}`;
       if (!proj.title.trim()) {
@@ -474,7 +641,14 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
         errors.push({
           fieldId: `${prefix}-url`,
           section: 'projects',
-          message: `Project #${index + 1}: Repository or demo URL must be a valid HTTPS link.`,
+          message: `Project #${index + 1}: Project URL must be a valid HTTPS link.`,
+        });
+      }
+      if ((proj.portfolioUrl ?? '').trim() && !isValidHttpsUrl(proj.portfolioUrl ?? '')) {
+        errors.push({
+          fieldId: `${prefix}-portfolioUrl`,
+          section: 'projects',
+          message: `Project #${index + 1}: Repository or portfolio link must be a valid HTTPS link.`,
         });
       }
       const bulletCount = countNonEmptyBullets(proj.bullets);

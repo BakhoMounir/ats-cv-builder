@@ -1,4 +1,5 @@
 import {
+  ACADEMIC_YEAR_OPTIONS,
   OBJECTIVE_MAX_WORDS,
   OBJECTIVE_PROMPT_TEXT,
   OBJECTIVE_RECOMMENDED_MAX_WORDS,
@@ -6,6 +7,7 @@ import {
 } from '../model/constants';
 import {
   analyzeObjectiveVagueness,
+  buildCadsProfile,
   buildCareerObjective,
   countWords,
 } from '../model/guidance';
@@ -37,12 +39,15 @@ export function CareerObjectiveSection({
   onChange,
 }: CareerObjectiveSectionProps) {
   const { objective } = draft;
+  const isCads = (draft.cvMode ?? 'cads') === 'cads';
+  const sectionTitle = 'Profile';
   const wordCount = countWords(objective.text);
   const vagueSuggestions = analyzeObjectiveVagueness(objective.text);
 
   const firstEdu = draft.education[0];
   const prefilledRole = objective.builder.targetRole || draft.contact.targetRole;
-  const prefilledDegree = objective.builder.degreeField || firstEdu?.degreeName || '';
+  const prefilledDegree =
+    objective.builder.degreeField || firstEdu?.programme || firstEdu?.degreeName || '';
   const prefilledUniversity =
     objective.builder.universityName || firstEdu?.universityName || '';
   const prefilledGradStatus: ObjectiveGraduationStatus =
@@ -108,7 +113,9 @@ export function CareerObjectiveSection({
       graduationStatus: prefilledGradStatus,
       graduationDateLabel: prefilledGradDate,
     };
-    const generated = buildCareerObjective(effectiveAnswers);
+    const generated = isCads
+      ? buildCadsProfile(effectiveAnswers)
+      : buildCareerObjective(effectiveAnswers);
     onChange({
       ...objective,
       builder: effectiveAnswers,
@@ -129,18 +136,19 @@ export function CareerObjectiveSection({
   return (
     <section className="editor-section" aria-labelledby="section-heading-objective">
       <div className="section-header-row">
-        <h2 id="section-heading-objective">2. Career Objective</h2>
-        <span className="section-required-tag">Required</span>
+        <h2 id="section-heading-objective">2. {sectionTitle}</h2>
+        <span className="section-required-tag">Required · Tip: write last</span>
       </div>
 
       <p className="prompt-callout">{OBJECTIVE_PROMPT_TEXT}</p>
       <p className="field-hint">
-        Lead with one specific piece of evidence. For example, an AI engineering candidate can
-        mention investigating how batch size affected INT8 inference, then explain the kind of model
-        deployment work they want to do.
+        <strong>Illustrative sample (do not copy):</strong> “Final-year Artificial Intelligence and
+        Data Science student at Elsewedy University of Technology seeking a junior machine learning
+        engineering role. Skilled in Python and PyTorch. Developed a land-cover classification model
+        that achieved 96.2% accuracy on a held-out test set.”
       </p>
 
-      <div className="mode-switch" role="group" aria-label="Career objective writing mode">
+      <div className="mode-switch" role="group" aria-label={`${sectionTitle} writing mode`}>
         <button
           type="button"
           className={`btn btn-small ${objective.mode === 'guided' ? 'btn-primary' : 'btn-secondary'}`}
@@ -158,6 +166,47 @@ export function CareerObjectiveSection({
           Write my own
         </button>
       </div>
+
+      {objective.mode === 'guided' && isCads && (
+        <div className="guided-builder-box">
+          <div className="field-grid two-col">
+            <div className="field">
+              <label htmlFor="obj-academic-year">Academic year</label>
+              <select
+                id="obj-academic-year"
+                value={objective.builder.academicYear ?? 'Final-year'}
+                onChange={(e) => updateBuilder({ academicYear: e.target.value })}
+              >
+                {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="obj-skill-one">Technical skill / tool #1</label>
+              <input
+                id="obj-skill-one"
+                type="text"
+                value={objective.builder.skillOne ?? ''}
+                placeholder="e.g., Python, SolidWorks, AutoCAD, Adobe Illustrator"
+                onChange={(e) => updateBuilder({ skillOne: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="obj-skill-two">Technical skill / tool #2</label>
+              <input
+                id="obj-skill-two"
+                type="text"
+                value={objective.builder.skillTwo ?? ''}
+                placeholder="e.g., PyTorch, MATLAB, PLC programming, Figma"
+                onChange={(e) => updateBuilder({ skillTwo: e.target.value })}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {objective.mode === 'guided' && (
         <div className="guided-builder-box">
