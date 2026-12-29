@@ -302,21 +302,21 @@ export async function generatePdf(
   const regular = await doc.embedFont(fontsBytes.regular, { subset: true });
   const bold = await doc.embedFont(fontsBytes.bold, { subset: true });
 
-  // Resolve CADS (20mm margins, 10.5–12pt body, black-on-white) vs Custom styling
+  // Resolve CADS (~17-20mm margins, 10.5–12pt body, Word-like single-spaced leading, black-on-white) vs Custom styling
   const isCads = cv.cvMode === 'cads';
-  const marginX = isCads ? 56.69 : MARGIN_X; // 20mm = 56.69pt
-  const marginTop = isCads ? 54 : MARGIN_TOP;
-  const marginBottom = isCads ? 54 : MARGIN_BOTTOM;
+  const marginX = isCads ? 48 : MARGIN_X;
+  const marginTop = isCads ? 40 : MARGIN_TOP;
+  const marginBottom = isCads ? 40 : MARGIN_BOTTOM;
   const contentWidth = PAGE_WIDTH - marginX * 2;
   const bodySize = isCads
     ? Math.max(10.5, Math.min(12, cv.typography?.bodyFontSizePt ?? 11))
     : BODY_SIZE;
-  const lineHeightBody = isCads ? Number((bodySize * 1.32).toFixed(2)) : LINE_HEIGHT_BODY;
-  const headingSize = isCads ? Number((bodySize + 1).toFixed(2)) : HEADING_SIZE;
-  const nameSize = isCads ? 18 : NAME_SIZE;
+  const lineHeightBody = isCads ? Number((bodySize * 1.2).toFixed(2)) : LINE_HEIGHT_BODY;
+  const headingSize = isCads ? Number((bodySize + 0.5).toFixed(2)) : HEADING_SIZE;
+  const nameSize = isCads ? 17 : NAME_SIZE;
   const roleSize = isCads ? Number((bodySize + 0.5).toFixed(2)) : ROLE_SIZE;
-  const contactSize = isCads ? Number((bodySize - 0.5).toFixed(2)) : CONTACT_SIZE;
-  const lineHeightContact = isCads ? Number((contactSize * 1.35).toFixed(2)) : LINE_HEIGHT_CONTACT;
+  const contactSize = isCads ? Number((bodySize - 1).toFixed(2)) : CONTACT_SIZE;
+  const lineHeightContact = isCads ? Number((contactSize * 1.22).toFixed(2)) : LINE_HEIGHT_CONTACT;
   const headingInk = isCads ? rgb(0, 0, 0) : COLOR_HEADING_INK;
   const textInk = isCads ? rgb(0.07, 0.07, 0.07) : COLOR_TEXT;
   const mutedInk = isCads ? rgb(0.22, 0.22, 0.22) : COLOR_MUTED;
@@ -470,8 +470,8 @@ export async function generatePdf(
   };
 
   const drawSectionHeading = (title: string) => {
-    ensureSpace(54);
-    y -= 7;
+    ensureSpace(46);
+    y -= 5;
     const upper = title.toUpperCase();
     page.drawText(upper, {
       x: marginX,
@@ -491,7 +491,7 @@ export async function generatePdf(
         color: ruleInk,
       });
     }
-    y -= Math.max(14, Math.round(lineHeightBody + 1));
+    y -= Math.max(13, Math.round(lineHeightBody));
   };
 
   const drawEntryHeader = (
