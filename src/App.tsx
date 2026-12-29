@@ -21,7 +21,7 @@ import {
   type ErrorMap,
 } from './components/EditorSections';
 import { exportCvAsDocx, exportCvAsPdf, exportCvAsTxt } from './exporters/download';
-import { MAX_CV_PAGES, PdfGlyphError, generatePdf } from './exporters/pdf';
+import { MAX_CV_PAGES, PdfGlyphError, generatePdf, type PdfLayoutItem } from './exporters/pdf';
 import {
   EXAMPLE_PRESETS,
   createExampleDraft,
@@ -83,6 +83,7 @@ export function App() {
   const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
   const [isCheckingPageCount, setIsCheckingPageCount] = useState(false);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
+  const [pdfLayoutItems, setPdfLayoutItems] = useState<PdfLayoutItem[]>([]);
   const [pdfPageError, setPdfPageError] = useState<string | null>(null);
   const [shortenSuggestions, setShortenSuggestions] = useState<ShortenSuggestion[]>([]);
   const [pageLimitBlocked, setPageLimitBlocked] = useState(false);
@@ -243,6 +244,7 @@ export function App() {
     if (!isDraftPopulated(draft)) {
       setIsCheckingPageCount(false);
       setPdfPageCount(null);
+      setPdfLayoutItems([]);
       setPdfPageError(null);
       setShortenSuggestions([]);
       setPageLimitBlocked(false);
@@ -256,6 +258,7 @@ export function App() {
         .then((res) => {
           if (cancelled) return;
           setPdfPageCount(res.pageCount);
+          setPdfLayoutItems(res.layoutItems);
           setPdfPageError(null);
           if (res.pageCount > MAX_CV_PAGES) {
             setShortenSuggestions(
@@ -269,6 +272,7 @@ export function App() {
         .catch((err: unknown) => {
           if (cancelled) return;
           setPdfPageCount(null);
+          setPdfLayoutItems([]);
           setShortenSuggestions([]);
           if (err instanceof PdfGlyphError) {
             setPdfPageError(err.message);
@@ -375,6 +379,7 @@ export function App() {
       // Always re-measure the current draft with the actual A4 PDF renderer before exporting
       const pdfCheck = await generatePdf(normalizedCv);
       setPdfPageCount(pdfCheck.pageCount);
+      setPdfLayoutItems(pdfCheck.layoutItems);
       setPdfPageError(null);
 
       if (pdfCheck.pageCount > MAX_CV_PAGES) {
@@ -458,6 +463,7 @@ export function App() {
     setDraft(createEmptyDraft());
     setHasAttemptedExport(false);
     setPdfPageCount(null);
+    setPdfLayoutItems([]);
     setPdfPageError(null);
     const result = clearDraftFromStorage();
     setStatusTone(result.ok ? 'info' : 'error');
@@ -991,6 +997,7 @@ export function App() {
           <CvPreview
             cv={normalizedCv}
             pdfPageCount={pdfPageCount}
+            layoutItems={pdfLayoutItems}
             isCheckingPageCount={isCheckingPageCount}
             pdfPageError={pdfPageError}
             shortenSuggestions={shortenSuggestions}

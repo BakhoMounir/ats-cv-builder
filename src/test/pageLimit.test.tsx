@@ -303,4 +303,28 @@ describe('Two-page CV limit and What to shorten guidance', () => {
     );
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   }, 30000);
+
+  it('renders separate visual A4 page sheets in the live preview when content flows to page 2', async () => {
+    const twoPage = createLongSyntheticDraft();
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(twoPage));
+
+    render(<App />);
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Page 1 of 2/i)).toBeInTheDocument();
+        expect(screen.getByText(/Page 2 of 2/i)).toBeInTheDocument();
+      },
+      { timeout: 10000 },
+    );
+
+    const preview = screen.getByRole('article', { name: /CV live preview/i });
+    const page1 = preview.querySelector('[data-page="1"] .cv-sheet');
+    const page2 = preview.querySelector('[data-page="2"] .cv-sheet');
+    expect(page1).not.toBeNull();
+    expect(page2).not.toBeNull();
+    // Page 1 has the contact header; Page 2 has actual overflowed CV content (not empty)
+    expect(page1?.textContent?.trim().length).toBeGreaterThan(50);
+    expect(page2?.textContent?.trim().length).toBeGreaterThan(20);
+  }, 30000);
 });

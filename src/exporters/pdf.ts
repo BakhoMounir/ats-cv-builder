@@ -498,8 +498,9 @@ export async function generatePdf(
     orgPart: string,
     datePart: string,
     minFollowHeight = lineHeightBody,
-  ) => {
+  ): number => {
     ensureSpace(lineHeightBody + minFollowHeight + 4);
+    const headerStartPage = currentPageNumber;
     const sepOrg = titlePart && orgPart ? ' — ' : '';
     const sepDate = (titlePart || orgPart) && datePart ? ' | ' : '';
 
@@ -532,7 +533,7 @@ export async function generatePdf(
         page.drawText(datePart, { x, y, size: bodySize, font: regular, color: mutedInk });
       }
       y -= lineHeightBody;
-      return;
+      return headerStartPage;
     }
 
     const combinedLeft = [titlePart, orgPart].filter(Boolean).join(' — ');
@@ -550,6 +551,7 @@ export async function generatePdf(
         y -= lineHeightBody;
       }
     }
+    return headerStartPage;
   };
 
   const drawJustifiedLine = (
@@ -750,8 +752,7 @@ export async function generatePdf(
     drawSectionHeading('Education');
     cv.education.forEach((edu, idx) => {
       if (idx > 0) y -= 5;
-      const entryStartPage = currentPageNumber;
-      drawEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel);
+      const entryStartPage = drawEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel);
       let totalLines = 1;
       if (edu.gpaText) {
         const m = drawParagraph(edu.gpaText);
@@ -837,8 +838,7 @@ export async function generatePdf(
     drawSectionHeading('Experience');
     cv.experience.forEach((exp, idx) => {
       if (idx > 0) y -= 5;
-      const entryStartPage = currentPageNumber;
-      drawEntryHeader(exp.role, exp.organizationLine, exp.dateLabel);
+      const entryStartPage = drawEntryHeader(exp.role, exp.organizationLine, exp.dateLabel);
       let totalLines = 1;
       exp.bullets.forEach((bullet, bIdx) => {
         const m = drawBullet(bullet);
@@ -880,8 +880,7 @@ export async function generatePdf(
     drawSectionHeading('Projects');
     cv.projects.forEach((proj, idx) => {
       if (idx > 0) y -= 5;
-      const entryStartPage = currentPageNumber;
-      drawEntryHeader(proj.titleLine, '', proj.dateLabel);
+      const entryStartPage = drawEntryHeader(proj.titleLine, '', proj.dateLabel);
       let totalLines = 1;
       if (proj.technologies) {
         const m = drawLabeledLine('Technologies', proj.technologies);
@@ -935,8 +934,7 @@ export async function generatePdf(
     drawSectionHeading('Certificates and awards');
     cv.certificates.forEach((cert, idx) => {
       if (idx > 0) y -= 4;
-      const entryStartPage = currentPageNumber;
-      drawEntryHeader(cert.titleLine, cert.organization, cert.dateLabel || cert.year, 0);
+      const entryStartPage = drawEntryHeader(cert.titleLine, cert.organization, cert.dateLabel || cert.year, 0);
       let totalLines = 1;
       const combinedDetail = [cert.detail, cert.competitiveScale].filter(Boolean).join(' · ');
       if (combinedDetail) {
@@ -1078,8 +1076,7 @@ export async function generatePdf(
     drawSectionHeading('Extracurricular Activities');
     cv.extracurriculars.forEach((extra, idx) => {
       if (idx > 0) y -= 5;
-      const entryStartPage = currentPageNumber;
-      drawEntryHeader(extra.role, extra.organization, extra.dateLabel);
+      const entryStartPage = drawEntryHeader(extra.role, extra.organization, extra.dateLabel);
       let totalLines = 1;
       extra.bullets.forEach((bullet, bIdx) => {
         const m = drawBullet(bullet);
@@ -1142,10 +1139,10 @@ export async function generatePdf(
     drawSectionHeading(custom.title);
     custom.entries.forEach((entry, idx) => {
       if (idx > 0) y -= 5;
-      const entryStartPage = currentPageNumber;
+      let entryStartPage = currentPageNumber;
       let totalLines = 0;
       if (entry.heading || entry.subheading || entry.date) {
-        drawEntryHeader(entry.heading, entry.subheading, entry.date);
+        entryStartPage = drawEntryHeader(entry.heading, entry.subheading, entry.date);
         totalLines += 1;
       }
       entry.bullets.forEach((bullet, bIdx) => {

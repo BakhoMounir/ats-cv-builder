@@ -39,19 +39,64 @@
   border: 1px solid var(--warning-border);
 }
 
+/* Multi-page A4 visual stack */
+.cv-pages-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.cv-page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cv-page-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
+.cv-page-overflow-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-bg, rgba(220, 38, 38, 0.14));
+  color: var(--danger, #dc2626);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+
 /* A4 portrait visual preview sheet */
 .cv-sheet {
   background: #ffffff;
   color: #1a1a1a;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12);
   padding: 36px 38px;
-  min-height: 620px;
+  min-height: 760px;
   font-family: 'Liberation Sans', Arial, Helvetica, sans-serif;
   font-size: 13px;
   line-height: 1.42;
   overflow-wrap: anywhere;
+}
+
+.cv-sheet.is-overflow-page {
+  border-color: rgba(220, 38, 38, 0.6);
+  box-shadow: 0 4px 18px rgba(220, 38, 38, 0.16);
+}
+
+.cv-section-continued {
+  opacity: 0.85;
 }
 
 .cv-sheet-empty {
