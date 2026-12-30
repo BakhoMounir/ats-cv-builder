@@ -1,6 +1,11 @@
 import {
+  detectPlatformFromUrl,
+  getDefaultDisplayMode,
+} from './links';
+import {
   DEFAULT_SECTION_ORDER,
   type CVDraft,
+  type CVLink,
   type CertificateEntry,
   type CustomLink,
   type CustomSection,
@@ -226,6 +231,7 @@ export function isDraftPopulated(draft: CVDraft): boolean {
 
   if (hasContact) return true;
   if (c.otherLinks.some((l) => l.label.trim().length > 0 || l.url.trim().length > 0)) return true;
+  if ((c.professionalLinks ?? []).some((l) => l.url.trim().length > 0)) return true;
   if (draft.objective.text.trim().length > 0) return true;
   if (draft.education.length > 0) return true;
   if (draft.noExperienceYet || draft.experience.length > 0) return true;
@@ -326,11 +332,61 @@ export interface LoadDraftResult {
   message?: string;
 }
 
+export const CURRENT_LINKS_MIGRATION_VERSION = 1;
+
+function migrateContactProfessionalLinks(contact: CVDraft['contact']): CVLink[] {
+  if (Array.isArray(contact.professionalLinks) && contact.professionalLinks.length > 0) {
+    return contact.professionalLinks.map((l, idx) => ({
+      ...l,
+      order: typeof l.order === 'number' ? l.order : idx,
+      visible: l.visible !== false,
+    }));
+  }
+
+  const migrated: CVLink[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (id: string, type: string, rawUrl: string, label?: string) => {
+    const url = rawUrl.trim();
+    if (!url || seen.has(url.toLowerCase())) return;
+    seen.add(url.toLowerCase());
+    migrated.push({
+      id,
+      type,
+      url,
+      label: label ?? '',
+      displayMode: getDefaultDisplayMode(type, 'header'),
+      visible: true,
+      order: migrated.length,
+    });
+  };
+
+  pushUnique('mig-hdr-linkedin', 'LinkedIn', contact.linkedinUrl ?? '');
+  pushUnique('mig-hdr-github', 'GitHub', contact.githubUrl ?? '');
+  pushUnique('mig-hdr-portfolio', 'Portfolio', contact.portfolioUrl ?? '');
+  pushUnique('mig-hdr-behance', 'Behance', contact.behanceUrl ?? '');
+  (contact.otherLinks ?? []).forEach((lnk, idx) => {
+    const detected = detectPlatformFromUrl(lnk.url, 'header');
+    const type = detected !== 'Personal Website' ? detected : (lnk.label.trim() || 'Custom Link');
+    pushUnique(`mig-hdr-other-${lnk.id || idx}`, type, lnk.url, lnk.label);
+  });
+
+  return migrated;
+}
+
 export function migrateDraft(parsed: CVDraft): CVDraft {
   const hasLegacyCustomOnlyContent =
     (parsed.customSections?.length ?? 0) > 0 || parsed.extracurriculars.length > 0;
+  const needsLinkMigration = (parsed.linksMigrationVersion ?? 0) < CURRENT_LINKS_MIGRATION_VERSION;
+
+  const migratedProfessionalLinks = needsLinkMigration
+    ? migrateContactProfessionalLinks(parsed.contact)
+    : Array.isArray(parsed.contact.professionalLinks)
+      ? parsed.contact.professionalLinks
+      : [];
+
   return {
     ...parsed,
+    linksMigrationVersion: CURRENT_LINKS_MIGRATION_VERSION,
     cvMode: parsed.cvMode === 'custom' || parsed.cvMode === 'cads'
       ? parsed.cvMode
       : hasLegacyCustomOnlyContent
@@ -353,6 +409,7 @@ export function migrateDraft(parsed: CVDraft): CVDraft {
       preferredLastName: parsed.contact.preferredLastName ?? '',
       behanceUrl: parsed.contact.behanceUrl ?? '',
       otherLinks: Array.isArray(parsed.contact.otherLinks) ? parsed.contact.otherLinks : [],
+      professionalLinks: migratedProfessionalLinks,
     },
     objective: {
       ...parsed.objective,
@@ -365,20 +422,83 @@ export function migrateDraft(parsed: CVDraft): CVDraft {
     },
     education: parsed.education.map((edu) => ({
       programme: '',
+      links: Array.isArray(edu.links) ? edu.links : [],
+      linkLayout: edu.linkLayout ?? 'auto',
       ...edu,
     })),
-    projects: parsed.projects.map((proj) => ({
-      portfolioUrl: '',
-      problem: '',
-      individualResponsibility: '',
-      results: '',
-      ...proj,
+    experience: parsed.experience.map((exp) => ({
+      links: Array.isArray(exp.links) ? exp.links : [],
+      linkLayout: exp.linkLayout ?? 'auto',
+      ...exp,
     })),
-    certificates: parsed.certificates.map((cert) => ({
-      month: '',
-      competitiveScale: '',
-      ...cert,
-    })),
+    projects: parsed.projects.map((proj) => {
+      let projLinks = Array.isArray(proj.links) ? proj.links : undefined;
+      if (needsLinkMigration && (!projLinks || projLinks.length === 0)) {
+        const list: CVLink[] = [];
+        const primaryUrl = (proj.url ?? '').trim();
+        if (primaryUrl) {
+          const type = detectPlatformFromUrl(primaryUrl, 'project');
+          list.push({
+            id: `mig-proj-${proj.id}-0`,
+            type,
+            url: primaryUrl,
+            label: '',
+            displayMode: getDefaultDisplayMode(type, 'project'),
+            visible: true,
+            order: 0,
+          });
+        }
+        const secondaryUrl = (proj.portfolioUrl ?? '').trim();
+        if (secondaryUrl && secondaryUrl.toLowerCase() !== primaryUrl.toLowerCase()) {
+          const type = detectPlatformFromUrl(secondaryUrl, 'project');
+          list.push({
+            id: `mig-proj-${proj.id}-1`,
+            type,
+            url: secondaryUrl,
+            label: '',
+            displayMode: getDefaultDisplayMode(type, 'project'),
+            visible: true,
+            order: 1,
+          });
+        }
+        projLinks = list;
+      }
+      return {
+        portfolioUrl: '',
+        problem: '',
+        individualResponsibility: '',
+        results: '',
+        linkLayout: proj.linkLayout ?? 'auto',
+        ...proj,
+        links: projLinks ?? [],
+      };
+    }),
+    certificates: parsed.certificates.map((cert) => {
+      let certLinks = Array.isArray(cert.links) ? cert.links : undefined;
+      if (needsLinkMigration && (!certLinks || certLinks.length === 0)) {
+        const credUrl = (cert.credentialUrl ?? '').trim();
+        certLinks = credUrl
+          ? [
+              {
+                id: `mig-cert-${cert.id}-0`,
+                type: 'Credential URL',
+                url: credUrl,
+                label: '',
+                displayMode: 'linked-title',
+                visible: true,
+                order: 0,
+              },
+            ]
+          : [];
+      }
+      return {
+        month: '',
+        competitiveScale: '',
+        linkLayout: cert.linkLayout ?? 'auto',
+        ...cert,
+        links: certLinks ?? [],
+      };
+    }),
     skills: {
       technical: Array.isArray(parsed.skills.technical) ? parsed.skills.technical : [],
       categories: Array.isArray(parsed.skills.categories) ? parsed.skills.categories : [],

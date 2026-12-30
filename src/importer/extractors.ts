@@ -4,6 +4,7 @@ import {
   MAX_IMPORT_FILE_LABEL,
   type ExtractedDocument,
   type ImportedLine,
+  type ImportedRichLink,
 } from './types';
 
 const BULLET_PREFIX_RE = /^(?:[\uE000-\uF8FF•●▪▫◦‣⁃·∙]\s*|[-–—*]\s+)/;
@@ -44,37 +45,75 @@ function extractHttpsUrlsFromString(text: string): string[] {
 }
 
 const MD_HEADING_RE = /^(#{1,6})\s+(.+)$/;
-const MD_LINK_RE = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 
-function normalizeMarkdownLine(raw: string, urlSet: Set<string>): {
+/**
+ * Parses Markdown links `[label](url)` with balanced parenthesis support in URLs,
+ * preserving display labels, URLs, and detecting link-only lines.
+ */
+function normalizeMarkdownLine(
+  raw: string,
+  urlSet: Set<string>,
+  isHeading = false,
+): {
   text: string;
   urls: string[];
+  richLinks: ImportedRichLink[];
+  isLinkOnlyLine: boolean;
 } {
   const lineUrls: string[] = [];
-  let text = raw.replace(MD_LINK_RE, (_match, rawLabel: string, rawHref: string) => {
-    const label = rawLabel.trim();
-    const href = rawHref.trim();
-    if (/^mailto:/i.test(href)) {
-      return href.replace(/^mailto:/i, '').trim() || label;
-    }
-    if (/^https?:\/\//i.test(href)) {
-      const cleanHref = href.replace(/[.,;:]+$/, '');
-      if (cleanHref.startsWith('https://')) {
-        urlSet.add(cleanHref);
-        lineUrls.push(cleanHref);
+  const richLinks: ImportedRichLink[] = [];
+  let result = '';
+  let nonLinkResidual = '';
+  let i = 0;
+
+  while (i < raw.length) {
+    if (raw[i] === '[') {
+      const closeBracket = raw.indexOf(']', i + 1);
+      if (closeBracket > i + 1 && raw[closeBracket + 1] === '(') {
+        let depth = 1;
+        let j = closeBracket + 2;
+        while (j < raw.length && depth > 0) {
+          if (raw[j] === '(') depth += 1;
+          else if (raw[j] === ')') depth -= 1;
+          j += 1;
+        }
+        if (depth === 0) {
+          const label = raw.slice(i + 1, closeBracket).trim();
+          const href = raw.slice(closeBracket + 2, j - 1).trim();
+          if (/^mailto:/i.test(href)) {
+            const mail = href.replace(/^mailto:/i, '').trim() || label;
+            result += mail;
+            nonLinkResidual += mail;
+          } else if (/^https?:\/\//i.test(href)) {
+            const cleanHref = normalizeExtractedUrl(href);
+            urlSet.add(cleanHref);
+            lineUrls.push(cleanHref);
+            const isLinkedTitle = isHeading && i === 0;
+            richLinks.push({ label, url: cleanHref, isLinkedTitle });
+            if (!isLinkedTitle && label.length <= 28 && label.split(/\s+/).length <= 3) {
+              result += `${label}: ${cleanHref}`;
+            } else {
+              result += label;
+            }
+          } else {
+            result += label;
+            nonLinkResidual += label;
+          }
+          i = j;
+          continue;
+        }
       }
-      // Keep "Label: https://..." for short profile/repo link labels (e.g. GitHub, LinkedIn, Google Scholar)
-      if (label.length <= 28 && label.split(/\s+/).length <= 3) {
-        return `${label}: ${cleanHref}`;
-      }
-      return label;
     }
-    return label;
-  });
+    result += raw[i];
+    nonLinkResidual += raw[i];
+    i += 1;
+  }
 
   // Strip bold/italic markdown markers while keeping text intact
-  text = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1');
-  return { text, urls: lineUrls };
+  const text = result.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1');
+  const residualClean = nonLinkResidual.replace(/[|•·,\s\-–—]+/g, '').trim();
+  const isLinkOnlyLine = !isHeading && richLinks.length > 0 && residualClean.length === 0;
+  return { text, urls: lineUrls, richLinks, isLinkOnlyLine };
 }
 
 export function extractFromPlainText(
@@ -118,7 +157,11 @@ export function extractFromPlainText(
     }
     working = sanitizeExtractedLineText(working);
 
-    const { text: cleaned, urls: mdUrls } = normalizeMarkdownLine(working, urlSet);
+    const { text: cleaned, urls: mdUrls, richLinks, isLinkOnlyLine } = normalizeMarkdownLine(
+      working,
+      urlSet,
+      isHeading,
+    );
     const allLineUrls = new Set<string>(mdUrls);
     for (const u of extractHttpsUrlsFromString(cleaned)) {
       urlSet.add(u);
@@ -131,6 +174,8 @@ export function extractFromPlainText(
       headingLevel,
       isBullet,
       urls: allLineUrls.size > 0 ? [...allLineUrls] : undefined,
+      richLinks: richLinks.length > 0 ? richLinks : undefined,
+      isLinkOnlyLine,
     });
   }
 

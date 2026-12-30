@@ -1,5 +1,10 @@
 import { MONTHS } from './constants';
 import {
+  formatLinkDisplayText,
+  isSafeHttpUrl,
+  normalizeLinkList,
+} from './links';
+import {
   CADS_SECTION_ORDER,
   DEFAULT_SECTION_ORDER,
   type CVDraft,
@@ -180,27 +185,55 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
   const phone = sanitizeRenderableText(draft.contact.phone);
 
   const links: NormalizedLink[] = [];
-  const linkedin = normalizeUrlText(draft.contact.linkedinUrl);
-  if (linkedin) {
-    links.push({ label: 'LinkedIn', text: linkedin, url: linkedin });
-  }
-  const github = normalizeUrlText(draft.contact.githubUrl);
-  if (github) {
-    links.push({ label: 'GitHub', text: github, url: github });
-  }
-  const portfolio = normalizeUrlText(draft.contact.portfolioUrl);
-  if (portfolio) {
-    links.push({ label: 'Portfolio', text: portfolio, url: portfolio });
-  }
-  const behance = normalizeUrlText(draft.contact.behanceUrl ?? '');
-  if (behance) {
-    links.push({ label: 'Behance', text: behance, url: behance });
-  }
-  for (const extraLink of draft.contact.otherLinks ?? []) {
-    const url = normalizeUrlText(extraLink.url);
-    const label = extraLink.label.trim();
-    if (url && label) {
-      links.push({ label, text: url, url });
+  const hasStructuredHeaderLinks =
+    Array.isArray(draft.contact.professionalLinks) && draft.contact.professionalLinks.length > 0;
+
+  if (hasStructuredHeaderLinks) {
+    const sortedHeader = [...(draft.contact.professionalLinks ?? [])]
+      .filter((l) => l.visible !== false && l.url.trim().length > 0 && isSafeHttpUrl(l.url))
+      .sort((a, b) => a.order - b.order);
+    const seenHeaderUrls = new Set<string>();
+    for (const item of sortedHeader) {
+      const cleanUrl = normalizeUrlText(item.url);
+      if (seenHeaderUrls.has(cleanUrl.toLowerCase())) continue;
+      seenHeaderUrls.add(cleanUrl.toLowerCase());
+      const effectiveMode = item.displayMode === 'linked-title' ? 'short-url' : item.displayMode;
+      const text = formatLinkDisplayText({ ...item, displayMode: effectiveMode });
+      const label =
+        (item.label ?? '').trim() ||
+        (item.type !== 'Custom Link' ? item.type : text);
+      links.push({
+        id: item.id,
+        type: item.type,
+        label,
+        text,
+        url: cleanUrl,
+        displayMode: effectiveMode,
+      });
+    }
+  } else {
+    const linkedin = normalizeUrlText(draft.contact.linkedinUrl);
+    if (linkedin) {
+      links.push({ label: 'LinkedIn', text: linkedin, url: linkedin, displayMode: 'full-url', type: 'LinkedIn' });
+    }
+    const github = normalizeUrlText(draft.contact.githubUrl);
+    if (github) {
+      links.push({ label: 'GitHub', text: github, url: github, displayMode: 'full-url', type: 'GitHub' });
+    }
+    const portfolio = normalizeUrlText(draft.contact.portfolioUrl);
+    if (portfolio) {
+      links.push({ label: 'Portfolio', text: portfolio, url: portfolio, displayMode: 'full-url', type: 'Portfolio' });
+    }
+    const behance = normalizeUrlText(draft.contact.behanceUrl ?? '');
+    if (behance) {
+      links.push({ label: 'Behance', text: behance, url: behance, displayMode: 'full-url', type: 'Behance' });
+    }
+    for (const extraLink of draft.contact.otherLinks ?? []) {
+      const url = normalizeUrlText(extraLink.url);
+      const label = extraLink.label.trim();
+      if (url && label) {
+        links.push({ label, text: url, url, displayMode: 'full-url', type: label });
+      }
     }
   }
 
@@ -228,6 +261,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
         ? `Expected ${baseDate}`
         : baseDate
       : '';
+    const eduLinks = normalizeLinkList(e.links, undefined, undefined, 'education');
     return {
       id: e.id,
       degreeName: sanitizeRenderableText(e.degreeName),
@@ -237,6 +271,9 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       gpaText: formatGpaIfEligible(e, cvMode),
       relevantCoursework: sanitizeRenderableText(e.relevantCoursework) || null,
       academicActivities: sanitizeRenderableText(e.academicActivities) || null,
+      titleLinkUrl: eduLinks.titleLinkUrl,
+      links: eduLinks.links,
+      linkLayout: e.linkLayout ?? 'auto',
     };
   });
 
@@ -266,6 +303,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     const organization = sanitizeRenderableText(e.organization);
     const loc = sanitizeRenderableText(e.location);
     const organizationLine = [organization, loc].filter(Boolean).join(', ');
+    const expLinks = normalizeLinkList(e.links, undefined, undefined, 'experience');
     return {
       id: e.id,
       role: sanitizeRenderableText(e.role),
@@ -280,6 +318,9 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
         e.isPresent,
       ),
       bullets: cleanBullets(e.bullets),
+      titleLinkUrl: expLinks.titleLinkUrl,
+      links: expLinks.links,
+      linkLayout: e.linkLayout ?? 'auto',
     };
   });
 
@@ -296,6 +337,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
             : formatMonthYear(p.completionMonth, p.completionYear);
           const url = normalizeUrlText(p.url) || null;
           const portfolioUrl = normalizeUrlText(p.portfolioUrl ?? '') || null;
+          const projLinkRes = normalizeLinkList(p.links, url ?? undefined, portfolioUrl ?? undefined, 'project');
           return {
             id: p.id,
             title,
@@ -306,6 +348,9 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
             url,
             portfolioUrl,
             bullets: cleanBullets(p.bullets),
+            titleLinkUrl: projLinkRes.titleLinkUrl,
+            links: projLinkRes.links,
+            linkLayout: p.linkLayout ?? 'auto',
           };
         });
 
@@ -329,6 +374,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     const dateLabel = formatMonthYear(c.month ?? '', c.year);
     const competitiveScale = sanitizeRenderableText(c.competitiveScale ?? '') || null;
     const detail = sanitizeRenderableText(c.detail) || null;
+    const certLinkRes = normalizeLinkList(c.links, credentialUrl ?? undefined, undefined, 'certificate');
     return {
       id: c.id,
       name,
@@ -340,6 +386,9 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       detail,
       competitiveScale,
       credentialUrl,
+      titleLinkUrl: certLinkRes.titleLinkUrl,
+      links: certLinkRes.links,
+      linkLayout: c.linkLayout ?? 'auto',
     };
   });
 
@@ -381,37 +430,59 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
         ex.organization.trim() ||
         cleanBullets(ex.bullets).length > 0,
     )
-    .map((ex) => ({
-      id: ex.id,
-      role: ex.role.trim(),
-      organization: ex.organization.trim(),
-      dateLabel: formatDateRange(
-        ex.startMonth,
-        ex.startYear,
-        ex.endMonth,
-        ex.endYear,
-        ex.isPresent,
-      ),
-      bullets: cleanBullets(ex.bullets),
-    }));
+    .map((ex) => {
+      const exLinks = normalizeLinkList(ex.links, undefined, undefined, 'extracurricular');
+      return {
+        id: ex.id,
+        role: ex.role.trim(),
+        organization: ex.organization.trim(),
+        dateLabel: formatDateRange(
+          ex.startMonth,
+          ex.startYear,
+          ex.endMonth,
+          ex.endYear,
+          ex.isPresent,
+        ),
+        bullets: cleanBullets(ex.bullets),
+        titleLinkUrl: exLinks.titleLinkUrl,
+        links: exLinks.links,
+        linkLayout: ex.linkLayout ?? 'auto',
+      };
+    });
 
   const customSections: NormalizedCustomSection[] = (draft.customSections ?? [])
-    .map((sec) => ({
-      id: sec.id,
-      title: sec.title.trim(),
-      entries: sec.entries
-        .map((entry) => ({
-          id: entry.id,
-          heading: entry.heading.trim(),
-          subheading: entry.subheading.trim(),
-          date: entry.date.trim(),
-          bullets: cleanBullets(entry.bullets),
-        }))
-        .filter(
-          (entry) =>
-            entry.heading || entry.subheading || entry.date || entry.bullets.length > 0,
-        ),
-    }))
+    .map((sec) => {
+      const isPub = /publication|paper|research/i.test(sec.title);
+      const secLinks = normalizeLinkList(sec.sectionLinks, undefined, undefined, 'publication-section');
+      return {
+        id: sec.id,
+        title: sec.title.trim(),
+        sectionLinks: secLinks.links,
+        entries: sec.entries
+          .map((entry) => {
+            const entryLinks = normalizeLinkList(
+              entry.links,
+              undefined,
+              undefined,
+              isPub ? 'publication' : 'custom',
+            );
+            return {
+              id: entry.id,
+              heading: entry.heading.trim(),
+              subheading: entry.subheading.trim(),
+              date: entry.date.trim(),
+              bullets: cleanBullets(entry.bullets),
+              titleLinkUrl: entryLinks.titleLinkUrl,
+              links: entryLinks.links,
+              linkLayout: entry.linkLayout ?? 'auto',
+            };
+          })
+          .filter(
+            (entry) =>
+              entry.heading || entry.subheading || entry.date || entry.bullets.length > 0,
+          ),
+      };
+    })
     .filter((sec) => sec.title && sec.entries.length > 0);
 
   const sectionOrder =

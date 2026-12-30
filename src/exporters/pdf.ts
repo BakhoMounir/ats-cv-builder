@@ -4,7 +4,7 @@ import regularFontUrl from '../assets/fonts/LiberationSans-Regular.ttf?url';
 import boldFontUrl from '../assets/fonts/LiberationSans-Bold.ttf?url';
 import italicFontUrl from '../assets/fonts/LiberationSans-Italic.ttf?url';
 import { formatCertificateBulletLine } from '../model/normalize';
-import type { NormalizedCV } from '../model/types';
+import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 
 export const MAX_CV_PAGES = 2;
 
@@ -416,8 +416,9 @@ export async function generatePdf(
     const sepWidth = regular.widthOfTextAtSize(sepText, contactSize);
 
     for (const link of cv.contact.links) {
-      const labelText = `${link.label}: `;
-      const labelW = regular.widthOfTextAtSize(labelText, contactSize);
+      const showPrefix = !link.id;
+      const labelText = showPrefix ? `${link.label}: ` : '';
+      const labelW = labelText ? regular.widthOfTextAtSize(labelText, contactSize) : 0;
       const urlW = regular.widthOfTextAtSize(link.text, contactSize);
       const itemW = labelW + urlW;
 
@@ -428,7 +429,9 @@ export async function generatePdf(
           currentWidth = 0;
         }
         const wrappedUrl = wrapText(link.text, regular, contactSize, contentWidth);
-        rows.push([{ kind: 'label', text: labelText.trimEnd() }]);
+        if (labelText) {
+          rows.push([{ kind: 'label', text: labelText.trimEnd() }]);
+        }
         for (const seg of wrappedUrl) {
           rows.push([{ kind: 'url', text: seg, href: link.url }]);
         }
@@ -446,7 +449,9 @@ export async function generatePdf(
         currentRow.push({ kind: 'sep', text: sepText });
         currentWidth += sepWidth;
       }
-      currentRow.push({ kind: 'label', text: labelText });
+      if (labelText) {
+        currentRow.push({ kind: 'label', text: labelText });
+      }
       currentRow.push({ kind: 'url', text: link.text, href: link.url });
       currentWidth += itemW;
     }
@@ -496,24 +501,105 @@ export async function generatePdf(
     y -= isCads ? Math.max(11.5, Number((lineHeightBody * 0.94).toFixed(2))) : Math.max(13, Math.round(lineHeightBody));
   };
 
+  const drawMultiLinkRow = (
+    linkList: ReadonlyArray<NormalizedLink> | undefined,
+    xStart = marginX,
+  ): number => {
+    if (!linkList || linkList.length === 0) return 0;
+    const availW = contentWidth - (xStart - marginX);
+    const sep = ' | ';
+    const sepW = regular.widthOfTextAtSize(sep, bodySize);
+
+    type Seg = { kind: 'sep' | 'url'; text: string; href?: string };
+    const rows: Seg[][] = [];
+    let curRow: Seg[] = [];
+    let curW = 0;
+
+    for (const lnk of linkList) {
+      const txt = lnk.text.trim() || lnk.label.trim() || lnk.url;
+      const w = regular.widthOfTextAtSize(txt, bodySize);
+      if (w > availW) {
+        if (curRow.length > 0) {
+          rows.push(curRow);
+          curRow = [];
+          curW = 0;
+        }
+        for (const part of wrapText(txt, regular, bodySize, availW)) {
+          rows.push([{ kind: 'url', text: part, href: lnk.url }]);
+        }
+        continue;
+      }
+      const need = curRow.length > 0 ? sepW + w : w;
+      if (curRow.length > 0 && curW + need > availW) {
+        rows.push(curRow);
+        curRow = [];
+        curW = 0;
+      }
+      if (curRow.length > 0) {
+        curRow.push({ kind: 'sep', text: sep });
+        curW += sepW;
+      }
+      curRow.push({ kind: 'url', text: txt, href: lnk.url });
+      curW += w;
+    }
+    if (curRow.length > 0) rows.push(curRow);
+
+    for (const row of rows) {
+      ensureSpace(lineHeightBody);
+      let x = xStart;
+      for (const seg of row) {
+        const segW = regular.widthOfTextAtSize(seg.text, bodySize);
+        page.drawText(seg.text, {
+          x,
+          y,
+          size: bodySize,
+          font: regular,
+          color: seg.kind === 'url' ? linkInk : mutedInk,
+        });
+        if (seg.kind === 'url' && seg.href) {
+          addUriAnnotation(doc, page, x, y, segW, bodySize, seg.href);
+        }
+        x += segW;
+      }
+      y -= lineHeightBody;
+    }
+    return rows.length;
+  };
+
   const drawEntryHeader = (
     titlePart: string,
     orgPart: string,
     datePart: string,
     minFollowHeight = lineHeightBody,
     titleUrl?: string,
+    inlineLinks?: ReadonlyArray<NormalizedLink>,
+    linkLayout: LinkLayout = 'auto',
   ): number => {
-    ensureSpace(lineHeightBody + minFollowHeight + 4);
+    const hasInlineLinks = Boolean(inlineLinks && inlineLinks.length > 0);
+    ensureSpace(lineHeightBody + minFollowHeight + (hasInlineLinks ? lineHeightBody : 0) + 4);
     const headerStartPage = currentPageNumber;
     const sepOrg = titlePart && orgPart ? ' — ' : '';
     const sepDate = (titlePart || orgPart) && datePart ? ' | ' : '';
+    const sepLink = ' | ';
 
     const titleW = titlePart ? bold.widthOfTextAtSize(titlePart, bodySize) : 0;
     const sepOrgW = sepOrg ? regular.widthOfTextAtSize(sepOrg, bodySize) : 0;
     const orgW = orgPart ? regular.widthOfTextAtSize(orgPart, bodySize) : 0;
     const sepDateW = sepDate ? regular.widthOfTextAtSize(sepDate, bodySize) : 0;
     const dateW = datePart ? regular.widthOfTextAtSize(datePart, bodySize) : 0;
+    const sepLinkW = regular.widthOfTextAtSize(sepLink, bodySize);
+
+    let linksInlineW = 0;
+    if (hasInlineLinks && linkLayout !== 'below-title' && inlineLinks) {
+      for (const lnk of inlineLinks) {
+        const txt = lnk.text.trim() || lnk.label.trim() || lnk.url;
+        linksInlineW += sepLinkW + regular.widthOfTextAtSize(txt, bodySize);
+      }
+    }
+
     const totalW = titleW + sepOrgW + orgW + sepDateW + dateW;
+    const fitsWithLinksInline =
+      hasInlineLinks && linkLayout !== 'below-title' && totalW + linksInlineW <= contentWidth;
 
     if (totalW <= contentWidth) {
       let x = marginX;
@@ -538,6 +624,17 @@ export async function generatePdf(
         page.drawText(orgPart, { x, y, size: bodySize, font: regular, color: textInk });
         x += orgW;
       }
+      if (fitsWithLinksInline && inlineLinks) {
+        for (const lnk of inlineLinks) {
+          const txt = lnk.text.trim() || lnk.label.trim() || lnk.url;
+          const lw = regular.widthOfTextAtSize(txt, bodySize);
+          page.drawText(sepLink, { x, y, size: bodySize, font: regular, color: mutedInk });
+          x += sepLinkW;
+          page.drawText(txt, { x, y, size: bodySize, font: regular, color: linkInk });
+          addUriAnnotation(doc, page, x, y, lw, bodySize, lnk.url);
+          x += lw;
+        }
+      }
       if (sepDate) {
         page.drawText(sepDate, { x, y, size: bodySize, font: regular, color: mutedInk });
         x += sepDateW;
@@ -546,6 +643,9 @@ export async function generatePdf(
         page.drawText(datePart, { x, y, size: bodySize, font: regular, color: mutedInk });
       }
       y -= lineHeightBody;
+      if (hasInlineLinks && !fitsWithLinksInline) {
+        drawMultiLinkRow(inlineLinks);
+      }
       return headerStartPage;
     }
 
@@ -585,6 +685,9 @@ export async function generatePdf(
         page.drawText(line, { x: marginX, y, size: bodySize, font: regular, color: mutedInk });
         y -= lineHeightBody;
       }
+    }
+    if (hasInlineLinks) {
+      drawMultiLinkRow(inlineLinks);
     }
     return headerStartPage;
   };
@@ -797,14 +900,30 @@ export async function generatePdf(
       let entryStartPage: number;
       let totalLines = 1;
       if (edu.degreeName) {
-        entryStartPage = drawEntryHeader(edu.degreeName, '', edu.dateLabel);
+        entryStartPage = drawEntryHeader(
+          edu.degreeName,
+          '',
+          edu.dateLabel,
+          lineHeightBody,
+          edu.titleLinkUrl ?? undefined,
+          edu.links,
+          edu.linkLayout ?? 'auto',
+        );
         const subLine = [edu.universityName, edu.gpaText].filter(Boolean).join(' | ');
         if (subLine) {
           const m = drawParagraph(subLine);
           totalLines += m.lineCount;
         }
       } else {
-        entryStartPage = drawEntryHeader(edu.universityName, '', edu.dateLabel);
+        entryStartPage = drawEntryHeader(
+          edu.universityName,
+          '',
+          edu.dateLabel,
+          lineHeightBody,
+          edu.titleLinkUrl ?? undefined,
+          edu.links,
+          edu.linkLayout ?? 'auto',
+        );
         if (edu.gpaText) {
           const m = drawParagraph(edu.gpaText);
           totalLines += m.lineCount;
@@ -866,7 +985,15 @@ export async function generatePdf(
     drawSectionHeading('Experience');
     cv.experience.forEach((exp, idx) => {
       if (idx > 0) y -= entryGap;
-      const entryStartPage = drawEntryHeader(exp.role, exp.organizationLine, exp.dateLabel);
+      const entryStartPage = drawEntryHeader(
+        exp.role,
+        exp.organizationLine,
+        exp.dateLabel,
+        lineHeightBody,
+        exp.titleLinkUrl ?? undefined,
+        exp.links,
+        exp.linkLayout ?? 'auto',
+      );
       let totalLines = 1;
       exp.bullets.forEach((bullet, bIdx) => {
         const m = drawBullet(bullet);
@@ -908,23 +1035,28 @@ export async function generatePdf(
     drawSectionHeading('Projects');
     cv.projects.forEach((proj, idx) => {
       if (idx > 0) y -= entryGap;
+      const hasStructuredLinks = Boolean(proj.links && proj.links.length > 0);
+      const effectiveTitleUrl =
+        proj.titleLinkUrl || (isCads && !hasStructuredLinks ? (proj.url ?? undefined) : undefined);
       const entryStartPage = drawEntryHeader(
         proj.titleLine,
         '',
         proj.dateLabel,
         lineHeightBody,
-        isCads ? (proj.url ?? undefined) : undefined,
+        effectiveTitleUrl,
+        proj.links,
+        proj.linkLayout ?? 'auto',
       );
       let totalLines = 1;
       if (proj.technologies) {
         const m = drawLabeledLine('Technologies', proj.technologies);
         totalLines += m.lineCount;
       }
-      if (!isCads && proj.url) {
+      if (!isCads && !hasStructuredLinks && proj.url) {
         drawLinkLine('Link', proj.url, proj.url);
         totalLines += 1;
       }
-      if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
+      if (!hasStructuredLinks && proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
         drawLinkLine('Repository / Portfolio', proj.portfolioUrl, proj.portfolioUrl);
         totalLines += 1;
       }
@@ -968,11 +1100,15 @@ export async function generatePdf(
     drawSectionHeading('Certificates and awards');
     cv.certificates.forEach((cert, idx) => {
       const bulletLine = formatCertificateBulletLine(cert);
-      const m = drawBullet(bulletLine, isCads ? (cert.credentialUrl ?? undefined) : undefined);
+      const certTitleUrl = cert.titleLinkUrl || (isCads ? (cert.credentialUrl ?? undefined) : undefined);
+      const m = drawBullet(bulletLine, certTitleUrl);
       let totalLines = m.lineCount;
-      if (!isCads && cert.credentialUrl) {
+      if (!isCads && cert.credentialUrl && (!cert.links || cert.links.length === 0)) {
         drawLinkLine('Credential', cert.credentialUrl, cert.credentialUrl, marginX + BULLET_INDENT);
         totalLines += 1;
+      }
+      if (cert.links && cert.links.length > 0) {
+        totalLines += drawMultiLinkRow(cert.links, marginX + BULLET_INDENT);
       }
       layoutItems.push({
         id: `cert-${cert.id}`,
@@ -1105,7 +1241,15 @@ export async function generatePdf(
     drawSectionHeading('Extracurricular Activities');
     cv.extracurriculars.forEach((extra, idx) => {
       if (idx > 0) y -= entryGap;
-      const entryStartPage = drawEntryHeader(extra.role, extra.organization, extra.dateLabel);
+      const entryStartPage = drawEntryHeader(
+        extra.role,
+        extra.organization,
+        extra.dateLabel,
+        lineHeightBody,
+        extra.titleLinkUrl ?? undefined,
+        extra.links,
+        extra.linkLayout ?? 'auto',
+      );
       let totalLines = 1;
       extra.bullets.forEach((bullet, bIdx) => {
         const m = drawBullet(bullet);
@@ -1166,13 +1310,26 @@ export async function generatePdf(
   const custom = customById.get(sectionKey);
   if (custom && custom.entries.length > 0) {
     drawSectionHeading(custom.title);
+    if (custom.sectionLinks && custom.sectionLinks.length > 0) {
+      drawMultiLinkRow(custom.sectionLinks);
+    }
     custom.entries.forEach((entry, idx) => {
       if (idx > 0) y -= entryGap;
       let entryStartPage = currentPageNumber;
       let totalLines = 0;
       if (entry.heading || entry.subheading || entry.date) {
-        entryStartPage = drawEntryHeader(entry.heading, entry.subheading, entry.date);
+        entryStartPage = drawEntryHeader(
+          entry.heading,
+          entry.subheading,
+          entry.date,
+          lineHeightBody,
+          entry.titleLinkUrl ?? undefined,
+          entry.links,
+          entry.linkLayout ?? 'auto',
+        );
         totalLines += 1;
+      } else if (entry.links && entry.links.length > 0) {
+        totalLines += drawMultiLinkRow(entry.links);
       }
       entry.bullets.forEach((bullet, bIdx) => {
         const m = drawBullet(bullet);

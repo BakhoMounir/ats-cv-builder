@@ -20,7 +20,12 @@ import {
   SkillsSection,
   type ErrorMap,
 } from './components/EditorSections';
-import { exportCvAsDocx, exportCvAsPdf, exportCvAsTxt } from './exporters/download';
+import {
+  exportCvAsDocx,
+  exportCvAsMarkdown,
+  exportCvAsPdf,
+  exportCvAsTxt,
+} from './exporters/download';
 import { MAX_CV_PAGES, PdfGlyphError, generatePdf, type PdfLayoutItem } from './exporters/pdf';
 import {
   EXAMPLE_PRESETS,
@@ -80,7 +85,7 @@ export function App() {
   const [isCvUnlocked, setIsCvUnlocked] = useState<boolean>(() => hasSubmittedFeedbackLocally());
   const [studentsHelped, setStudentsHelped] = useState<number>(0);
   const [openMenu, setOpenMenu] = useState<null | 'export' | 'example'>(null);
-  const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt'>(null);
+  const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt' | 'md'>(null);
   const [isCheckingPageCount, setIsCheckingPageCount] = useState(false);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfLayoutItems, setPdfLayoutItems] = useState<PdfLayoutItem[]>([]);
@@ -358,7 +363,7 @@ export function App() {
     setFeedbackModalOpen(true);
   }, [draft, focusField, focusShortenPanel, pdfPageCount]);
 
-  const runValidatedExport = async (format: 'pdf' | 'docx' | 'txt') => {
+  const runValidatedExport = async (format: 'pdf' | 'docx' | 'txt' | 'md') => {
     setHasAttemptedExport(true);
     const errors = validateDraft(draft);
     if (errors.length > 0) {
@@ -413,8 +418,14 @@ export function App() {
         setStatusMessage(
           `Downloaded ${result.filename} (A4 PDF reference: ${pdfCheck.pageCount} ${pdfCheck.pageCount === 1 ? 'page' : 'pages'}).`,
         );
-      } else {
+      } else if (format === 'txt') {
         const result = exportCvAsTxt(normalizedCv);
+        setStatusTone('success');
+        setStatusMessage(
+          `Downloaded ${result.filename} (A4 PDF reference: ${pdfCheck.pageCount} ${pdfCheck.pageCount === 1 ? 'page' : 'pages'}).`,
+        );
+      } else {
+        const result = exportCvAsMarkdown(normalizedCv);
         setStatusTone('success');
         setStatusMessage(
           `Downloaded ${result.filename} (A4 PDF reference: ${pdfCheck.pageCount} ${pdfCheck.pageCount === 1 ? 'page' : 'pages'}).`,
@@ -605,6 +616,17 @@ export function App() {
                   }}
                 >
                   Export Plain Text (.txt)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void runValidatedExport('md');
+                  }}
+                >
+                  Export Markdown (.md)
                 </button>
               </div>
             )}

@@ -1,5 +1,6 @@
 import { BULLET_LIMITS, OBJECTIVE_MAX_WORDS } from './constants';
 import { countWords } from './guidance';
+import { validateStructuredLinks } from './linkChecker';
 import type { CVDraft, ValidationError } from './types';
 
 const RESERVED_GITHUB_PATHS = new Set([
@@ -289,13 +290,16 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
         'Include a leading country code (for example, +20 10-0000-0000) with 7 to 15 digits.',
     });
   }
-  if (!contact.linkedinUrl.trim()) {
+  const hasStructuredLinkedin = (contact.professionalLinks ?? []).some(
+    (l) => l.visible !== false && l.url.trim().length > 0 && isValidLinkedInProfileUrl(l.url),
+  );
+  if (!contact.linkedinUrl.trim() && !hasStructuredLinkedin) {
     errors.push({
       fieldId: 'contact-linkedinUrl',
       section: 'contact',
       message: 'LinkedIn profile URL is required.',
     });
-  } else if (!isValidLinkedInProfileUrl(contact.linkedinUrl)) {
+  } else if (contact.linkedinUrl.trim() && !isValidLinkedInProfileUrl(contact.linkedinUrl)) {
     errors.push({
       fieldId: 'contact-linkedinUrl',
       section: 'contact',
@@ -849,6 +853,9 @@ export function validateDraft(draft: CVDraft): ValidationError[] {
       });
     }
   });
+
+  // 11. Structured multi-link validation (errors only — warnings stay non-blocking)
+  errors.push(...validateStructuredLinks(draft));
 
   return errors;
 }

@@ -61,6 +61,30 @@ export interface DocumentTypography {
   fontFamily: 'Arial' | 'Calibri';
 }
 
+export type LinkDisplayMode =
+  | 'short-url'
+  | 'full-url'
+  | 'platform-label'
+  | 'custom-label'
+  | 'linked-title';
+
+export type LinkLayout = 'auto' | 'inline' | 'below-title';
+
+export interface CVLink {
+  id: string;
+  type: string;
+  url: string;
+  label?: string;
+  displayMode: LinkDisplayMode;
+  visible: boolean;
+  order: number;
+}
+
+export interface LinkableEntry {
+  links?: CVLink[];
+  linkLayout?: LinkLayout;
+}
+
 export interface CustomLink {
   id: string;
   label: string;
@@ -81,6 +105,7 @@ export interface ContactInfo {
   portfolioUrl: string;
   behanceUrl?: string;
   otherLinks: CustomLink[];
+  professionalLinks?: CVLink[];
 }
 
 export interface ObjectiveBuilderAnswers {
@@ -107,7 +132,7 @@ export interface CareerObjectiveDraft {
   builder: ObjectiveBuilderAnswers;
 }
 
-export interface EducationEntry {
+export interface EducationEntry extends LinkableEntry {
   id: string;
   degreeName: string;
   programme?: string;
@@ -122,7 +147,7 @@ export interface EducationEntry {
   academicActivities: string;
 }
 
-export interface ExperienceEntry {
+export interface ExperienceEntry extends LinkableEntry {
   id: string;
   role: string;
   organization: string;
@@ -136,7 +161,7 @@ export interface ExperienceEntry {
   bullets: string[];
 }
 
-export interface ProjectEntry {
+export interface ProjectEntry extends LinkableEntry {
   id: string;
   title: string;
   projectType: ProjectType;
@@ -152,7 +177,7 @@ export interface ProjectEntry {
   bullets: string[];
 }
 
-export interface CertificateEntry {
+export interface CertificateEntry extends LinkableEntry {
   id: string;
   category: CertificateCategory;
   name: string;
@@ -189,7 +214,7 @@ export interface LanguageEntry {
   proficiency: LanguageProficiency;
 }
 
-export interface ExtracurricularEntry {
+export interface ExtracurricularEntry extends LinkableEntry {
   id: string;
   role: string;
   organization: string;
@@ -224,7 +249,7 @@ export const DEFAULT_SECTION_ORDER = [
 
 export type BuiltinSectionKey = (typeof DEFAULT_SECTION_ORDER)[number];
 
-export interface CustomSectionEntry {
+export interface CustomSectionEntry extends LinkableEntry {
   id: string;
   heading: string;
   subheading: string;
@@ -235,11 +260,13 @@ export interface CustomSectionEntry {
 export interface CustomSection {
   id: string;
   title: string;
+  sectionLinks?: CVLink[];
   entries: CustomSectionEntry[];
 }
 
 export interface CVDraft {
   version: 1;
+  linksMigrationVersion?: number;
   cvMode?: CVMode;
   isExample: boolean;
   contact: ContactInfo;
@@ -283,9 +310,12 @@ export interface AdvisorySuggestion {
 }
 
 export interface NormalizedLink {
+  id?: string;
+  type?: string;
   label: string;
   text: string;
   url: string;
+  displayMode?: LinkDisplayMode;
 }
 
 export interface NormalizedEducation {
@@ -297,6 +327,9 @@ export interface NormalizedEducation {
   gpaText: string | null;
   relevantCoursework: string | null;
   academicActivities: string | null;
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
 }
 
 export interface NormalizedExperience {
@@ -307,6 +340,9 @@ export interface NormalizedExperience {
   organizationLine: string;
   dateLabel: string;
   bullets: string[];
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
 }
 
 export interface NormalizedProject {
@@ -319,6 +355,9 @@ export interface NormalizedProject {
   url: string | null;
   portfolioUrl: string | null;
   bullets: string[];
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
 }
 
 export interface NormalizedCertificate {
@@ -332,6 +371,9 @@ export interface NormalizedCertificate {
   detail: string | null;
   competitiveScale: string | null;
   credentialUrl: string | null;
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
 }
 
 export interface NormalizedSkillCategory {
@@ -365,6 +407,9 @@ export interface NormalizedExtracurricular {
   organization: string;
   dateLabel: string;
   bullets: string[];
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
 }
 
 export interface NormalizedCustomSectionEntry {
@@ -373,11 +418,15 @@ export interface NormalizedCustomSectionEntry {
   subheading: string;
   date: string;
   bullets: string[];
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
 }
 
 export interface NormalizedCustomSection {
   id: string;
   title: string;
+  sectionLinks?: NormalizedLink[];
   entries: NormalizedCustomSectionEntry[];
 }
 

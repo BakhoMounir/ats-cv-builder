@@ -3,6 +3,10 @@ import {
   LANGUAGE_PROFICIENCIES,
   PROJECT_TYPES,
 } from '../model/constants';
+import {
+  detectPlatformFromUrl,
+  getDefaultDisplayMode,
+} from '../model/links';
 import { deduplicateSkills } from '../model/normalize';
 import {
   createEmptyDraft,
@@ -1071,6 +1075,31 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
     for (const line of cleanLines) {
       const text = line.text.trim();
+      // Attach link-only lines (e.g., "[GitHub](url) | [Live Demo](url) | [Documentation](url)") to currentProj
+      if (line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
+        if (currentProj) {
+          const existing = currentProj.links ?? [];
+          for (const rl of line.richLinks) {
+            if (existing.some((l) => l.url.toLowerCase() === rl.url.toLowerCase())) continue;
+            const detected = detectPlatformFromUrl(rl.url, 'project');
+            const labelClean = rl.label.trim();
+            const isPlatformMatch = labelClean.toLowerCase() === detected.toLowerCase();
+            existing.push({
+              id: createEntryId('imp-plink'),
+              type: isPlatformMatch ? detected : (labelClean || detected),
+              url: rl.url,
+              label: labelClean,
+              displayMode: isPlatformMatch ? 'platform-label' : 'custom-label',
+              visible: true,
+              order: existing.length,
+            });
+            if (!currentProj.url) currentProj.url = rl.url;
+          }
+          currentProj.links = existing;
+          continue;
+        }
+      }
+      if (text === '|') continue;
       if (line.isBullet) {
         if (currentProj) {
           currentProj.bullets.push(text);
@@ -1207,6 +1236,24 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
         !isInProgress && (parsedDate?.yearOnly || (parsedRange?.yearOnly && !completionMonth)),
       );
 
+      const initialLinks: NonNullable<ProjectEntry['links']> = [];
+      if (line.richLinks && line.richLinks.length > 0) {
+        for (const rl of line.richLinks) {
+          const detected = detectPlatformFromUrl(rl.url, 'project');
+          initialLinks.push({
+            id: createEntryId('imp-plink'),
+            type: detected,
+            url: rl.url,
+            label: rl.isLinkedTitle ? '' : rl.label,
+            displayMode: rl.isLinkedTitle
+              ? 'linked-title'
+              : getDefaultDisplayMode(detected, 'project'),
+            visible: true,
+            order: initialLinks.length,
+          });
+        }
+      }
+
       const entry: ProjectEntry = {
         id: createEntryId('imp-proj'),
         title,
@@ -1215,7 +1262,9 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
         completionYear,
         isInProgress,
         technologies: '',
-        url: urlInHeader,
+        url: urlInHeader || (line.richLinks?.[0]?.url ?? ''),
+        links: initialLinks,
+        linkLayout: 'auto',
         bullets: [],
       };
 

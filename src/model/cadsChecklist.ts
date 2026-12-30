@@ -1,6 +1,7 @@
 import { reviewBulletHeuristic } from './bulletReview';
 import { CADS_MAX_PERSONAL_SKILLS } from './constants';
 import { analyzeJobDescription } from './jobTailoring';
+import { runLinkReadabilityChecker } from './linkChecker';
 import { buildCadsFilename, cleanBullets, countCourseworkItems } from './normalize';
 import type { CVDraft, NormalizedCV } from './types';
 import {
@@ -312,7 +313,45 @@ export function buildAutomaticChecklist(
     }
   }
 
-  // 12. Output filename
+  // 12. Links and Contact Information Readability Checker
+  const linkIssues = runLinkReadabilityChecker(draft);
+  const linkErrors = linkIssues.filter((i) => i.severity === 'error');
+  const linkWarnings = linkIssues.filter((i) => i.severity === 'warning');
+  const linkSuggestions = linkIssues.filter((i) => i.severity === 'suggestion');
+  if (linkErrors.length > 0) {
+    items.push({
+      id: 'links-readability',
+      label: 'Links and Contact Information',
+      status: 'error',
+      detail: `${linkErrors[0].section} → ${linkErrors[0].entryName}: ${linkErrors[0].reason} ${linkErrors[0].suggestion}`,
+      fieldId: linkErrors[0].fieldId,
+    });
+  } else if (linkWarnings.length > 0) {
+    items.push({
+      id: 'links-readability',
+      label: 'Links and Contact Information',
+      status: 'warning',
+      detail: `${linkWarnings[0].section} → ${linkWarnings[0].entryName}: ${linkWarnings[0].reason} ${linkWarnings[0].suggestion}`,
+      fieldId: linkWarnings[0].fieldId,
+    });
+  } else if (linkSuggestions.length > 0) {
+    items.push({
+      id: 'links-readability',
+      label: 'Links and Contact Information',
+      status: 'pass',
+      detail: `All links are valid. Optional tip: ${linkSuggestions[0].suggestion}`,
+      fieldId: linkSuggestions[0].fieldId,
+    });
+  } else {
+    items.push({
+      id: 'links-readability',
+      label: 'Links and Contact Information',
+      status: 'pass',
+      detail: 'All professional, project, and credential links pass ATS readability checks.',
+    });
+  }
+
+  // 13. Output filename
   const expectedPdfName = buildCadsFilename(cv, 'pdf');
   items.push({
     id: 'filename',

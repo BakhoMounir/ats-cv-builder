@@ -4,7 +4,7 @@ import { generatePlainText } from '../exporters/txt';
 import { extractFromPdfBytes } from '../importer/extractors';
 import { formatCertificateBulletLine } from '../model/normalize';
 import type { ShortenSuggestion } from '../model/shortenAdvice';
-import type { NormalizedCV } from '../model/types';
+import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 import { ShortenPanel } from './ShortenPanel';
 
 interface CvPreviewProps {
@@ -145,13 +145,46 @@ export function CvPreview({
     },
   });
 
+  const renderMultiLinksInline = (
+    linkList: ReadonlyArray<NormalizedLink> | undefined,
+    fieldPrefix: string,
+    asRow = false,
+  ) => {
+    if (!linkList || linkList.length === 0) return null;
+    const content = linkList.map((lnk, lIdx) => (
+      <span key={lnk.id || `${lnk.url}-${lIdx}`}>
+        {(lIdx > 0 || !asRow) && ' | '}
+        <span {...jumpProps(`${fieldPrefix}-link-${lIdx}-url`, lnk.label || lnk.text)}>
+          <a href={lnk.url} tabIndex={-1}>
+            {lnk.text}
+          </a>
+        </span>
+      </span>
+    ));
+    return asRow ? <p className="cv-detail-line cv-links-line">{content}</p> : <>{content}</>;
+  };
+
+  const shouldRenderLinksInline = (
+    titleLen: number,
+    dateLen: number,
+    links: ReadonlyArray<NormalizedLink> | undefined,
+    layout: LinkLayout = 'auto',
+  ): boolean => {
+    if (!links || links.length === 0) return false;
+    if (layout === 'below-title') return false;
+    if (layout === 'inline') return true;
+    const linksLen = links.reduce((sum, l) => sum + (l.text || l.label).length + 3, 0);
+    return titleLen + dateLen + linksLen <= 76;
+  };
+
   const renderContactHeader = () => {
     let otherLinkCounter = 0;
-    const resolveContactLinkFieldId = (label: string): string => {
-      if (label === 'LinkedIn') return 'contact-linkedinUrl';
-      if (label === 'GitHub') return 'contact-githubUrl';
-      if (label === 'Portfolio') return 'contact-portfolioUrl';
-      if (label === 'Behance') return 'contact-behanceUrl';
+    const resolveContactLinkFieldId = (link: NormalizedLink, idx: number): string => {
+      if (link.id) return `header-link-${idx}-url`;
+      if (link.label === 'LinkedIn') return 'contact-linkedinUrl';
+      if (link.label === 'GitHub') return 'contact-githubUrl';
+      if (link.label === 'Portfolio') return 'contact-portfolioUrl';
+      if (link.label === 'Behance') return 'contact-behanceUrl';
       const fieldId = `contact-otherLink-${otherLinkCounter}-url`;
       otherLinkCounter += 1;
       return fieldId;
@@ -191,12 +224,12 @@ export function CvPreview({
         {cv.contact.links.length > 0 && (
           <p className="cv-contact-line cv-links-line">
             {cv.contact.links.map((link, idx) => {
-              const targetFieldId = resolveContactLinkFieldId(link.label);
+              const targetFieldId = resolveContactLinkFieldId(link, idx);
               return (
-                <span key={`${link.label}-${idx}`}>
+                <span key={link.id || `${link.label}-${idx}`}>
                   {idx > 0 && ' | '}
                   <span {...jumpProps(targetFieldId, link.label)}>
-                    <span>{link.label}: </span>
+                    {!link.id && <span>{link.label}: </span>}
                     <a href={link.url} tabIndex={-1}>
                       {link.text}
                     </a>
@@ -262,34 +295,50 @@ export function CvPreview({
           </h2>
           {visibleEdu.map(({ edu, idx, headerPage, cwPage, actPage }) => (
             <div key={edu.id} className="cv-entry">
-              {headerPage === pageNum && (
-                <>
-                  <div
-                    {...jumpProps(`education-${idx}-degreeName`, `Education #${idx + 1}`)}
-                    className="cv-entry-header cv-jump-target"
-                  >
-                    <span className="cv-entry-left">
-                      <strong>{edu.degreeName || edu.universityName}</strong>
-                    </span>
-                    {edu.dateLabel && <span className="cv-entry-date">{edu.dateLabel}</span>}
-                  </div>
-                  {(edu.degreeName ? edu.universityName || edu.gpaText : edu.gpaText) && (
-                    <p className="cv-detail-line">
-                      {edu.degreeName && edu.universityName && (
-                        <span {...jumpProps(`education-${idx}-universityName`, 'University')}>
-                          {edu.universityName}
-                        </span>
-                      )}
-                      {edu.degreeName && edu.universityName && edu.gpaText && ' | '}
-                      {edu.gpaText && (
-                        <span {...jumpProps(`education-${idx}-gpaEarned`, 'GPA')}>
-                          {edu.gpaText}
-                        </span>
-                      )}
-                    </p>
-                  )}
-                </>
-              )}
+              {headerPage === pageNum && (() => {
+                const eduLinksInline = shouldRenderLinksInline(
+                  (edu.degreeName || edu.universityName).length,
+                  edu.dateLabel.length,
+                  edu.links,
+                  edu.linkLayout,
+                );
+                return (
+                  <>
+                    <div
+                      {...jumpProps(`education-${idx}-degreeName`, `Education #${idx + 1}`)}
+                      className="cv-entry-header cv-jump-target"
+                    >
+                      <span className="cv-entry-left">
+                        {edu.titleLinkUrl ? (
+                          <a href={edu.titleLinkUrl} tabIndex={-1}>
+                            <strong>{edu.degreeName || edu.universityName}</strong>
+                          </a>
+                        ) : (
+                          <strong>{edu.degreeName || edu.universityName}</strong>
+                        )}
+                        {eduLinksInline && renderMultiLinksInline(edu.links, `education-${idx}`, false)}
+                      </span>
+                      {edu.dateLabel && <span className="cv-entry-date">{edu.dateLabel}</span>}
+                    </div>
+                    {!eduLinksInline && renderMultiLinksInline(edu.links, `education-${idx}`, true)}
+                    {(edu.degreeName ? edu.universityName || edu.gpaText : edu.gpaText) && (
+                      <p className="cv-detail-line">
+                        {edu.degreeName && edu.universityName && (
+                          <span {...jumpProps(`education-${idx}-universityName`, 'University')}>
+                            {edu.universityName}
+                          </span>
+                        )}
+                        {edu.degreeName && edu.universityName && edu.gpaText && ' | '}
+                        {edu.gpaText && (
+                          <span {...jumpProps(`education-${idx}-gpaEarned`, 'GPA')}>
+                            {edu.gpaText}
+                          </span>
+                        )}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
               {edu.relevantCoursework && cwPage === pageNum && (
                 <p className="cv-detail-line">
                   <span {...jumpProps(`education-${idx}-coursework`, 'Relevant Coursework')}>
@@ -346,19 +395,37 @@ export function CvPreview({
           </h2>
           {visibleEntries.map(({ exp, idx, showHeader, pageBullets }) => (
             <div key={exp.id} className="cv-entry">
-              {showHeader && (
-                <div
-                  {...jumpProps(`experience-${idx}-role`, `Experience #${idx + 1}`)}
-                  className="cv-entry-header cv-jump-target"
-                >
-                  <span className="cv-entry-left">
-                    <strong>{exp.role}</strong>
-                    {exp.role && exp.organizationLine ? ' — ' : ''}
-                    <span>{exp.organizationLine}</span>
-                  </span>
-                  {exp.dateLabel && <span className="cv-entry-date">{exp.dateLabel}</span>}
-                </div>
-              )}
+              {showHeader && (() => {
+                const expLinksInline = shouldRenderLinksInline(
+                  exp.role.length + exp.organizationLine.length,
+                  exp.dateLabel.length,
+                  exp.links,
+                  exp.linkLayout,
+                );
+                return (
+                  <>
+                    <div
+                      {...jumpProps(`experience-${idx}-role`, `Experience #${idx + 1}`)}
+                      className="cv-entry-header cv-jump-target"
+                    >
+                      <span className="cv-entry-left">
+                        {exp.titleLinkUrl ? (
+                          <a href={exp.titleLinkUrl} tabIndex={-1}>
+                            <strong>{exp.role}</strong>
+                          </a>
+                        ) : (
+                          <strong>{exp.role}</strong>
+                        )}
+                        {exp.role && exp.organizationLine ? ' — ' : ''}
+                        <span>{exp.organizationLine}</span>
+                        {expLinksInline && renderMultiLinksInline(exp.links, `experience-${idx}`, false)}
+                      </span>
+                      {exp.dateLabel && <span className="cv-entry-date">{exp.dateLabel}</span>}
+                    </div>
+                    {!expLinksInline && renderMultiLinksInline(exp.links, `experience-${idx}`, true)}
+                  </>
+                );
+              })()}
               {pageBullets.length > 0 && (
                 <ul className="cv-bullet-list">
                   {pageBullets.map(({ bullet, bIdx }) => (
@@ -415,52 +482,65 @@ export function CvPreview({
           </h2>
           {visibleEntries.map(({ proj, idx, showHeader, pageBullets }) => (
             <div key={proj.id} className="cv-entry">
-              {showHeader && (
-                <>
-                  <div
-                    {...jumpProps(`project-${idx}-title`, `Project #${idx + 1}`)}
-                    className="cv-entry-header cv-jump-target"
-                  >
-                    <span className="cv-entry-left">
-                      {isCads && proj.url ? (
-                        <a href={proj.url} tabIndex={-1}>
+              {showHeader && (() => {
+                const hasStructuredLinks = Boolean(proj.links && proj.links.length > 0);
+                const effectiveTitleUrl =
+                  proj.titleLinkUrl || (isCads && !hasStructuredLinks ? proj.url : null);
+                const projLinksInline = shouldRenderLinksInline(
+                  proj.titleLine.length,
+                  proj.dateLabel.length,
+                  proj.links,
+                  proj.linkLayout,
+                );
+                return (
+                  <>
+                    <div
+                      {...jumpProps(`project-${idx}-title`, `Project #${idx + 1}`)}
+                      className="cv-entry-header cv-jump-target"
+                    >
+                      <span className="cv-entry-left">
+                        {effectiveTitleUrl ? (
+                          <a href={effectiveTitleUrl} tabIndex={-1}>
+                            <strong>{proj.titleLine}</strong>
+                          </a>
+                        ) : (
                           <strong>{proj.titleLine}</strong>
-                        </a>
-                      ) : (
-                        <strong>{proj.titleLine}</strong>
-                      )}
-                    </span>
-                    {proj.dateLabel && <span className="cv-entry-date">{proj.dateLabel}</span>}
-                  </div>
-                  {proj.technologies && (
-                    <p className="cv-detail-line">
-                      <span {...jumpProps(`project-${idx}-technologies`, 'Technologies')}>
-                        <strong>Technologies:</strong> {proj.technologies}
+                        )}
+                        {projLinksInline && renderMultiLinksInline(proj.links, `project-${idx}`, false)}
                       </span>
-                    </p>
-                  )}
-                  {!isCads && proj.url && (
-                    <p className="cv-detail-line">
-                      <span {...jumpProps(`project-${idx}-url`, 'Project URL')}>
-                        Link:{' '}
-                        <a href={proj.url} tabIndex={-1}>
-                          {proj.url}
-                        </a>
-                      </span>
-                    </p>
-                  )}
-                  {proj.portfolioUrl && proj.portfolioUrl !== proj.url && (
-                    <p className="cv-detail-line">
-                      <span {...jumpProps(`project-${idx}-portfolioUrl`, 'Repository / Portfolio')}>
-                        Repository / Portfolio:{' '}
-                        <a href={proj.portfolioUrl} tabIndex={-1}>
-                          {proj.portfolioUrl}
-                        </a>
-                      </span>
-                    </p>
-                  )}
-                </>
-              )}
+                      {proj.dateLabel && <span className="cv-entry-date">{proj.dateLabel}</span>}
+                    </div>
+                    {!projLinksInline && renderMultiLinksInline(proj.links, `project-${idx}`, true)}
+                    {proj.technologies && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps(`project-${idx}-technologies`, 'Technologies')}>
+                          <strong>Technologies:</strong> {proj.technologies}
+                        </span>
+                      </p>
+                    )}
+                    {!isCads && !hasStructuredLinks && proj.url && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps(`project-${idx}-url`, 'Project URL')}>
+                          Link:{' '}
+                          <a href={proj.url} tabIndex={-1}>
+                            {proj.url}
+                          </a>
+                        </span>
+                      </p>
+                    )}
+                    {!hasStructuredLinks && proj.portfolioUrl && proj.portfolioUrl !== proj.url && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps(`project-${idx}-portfolioUrl`, 'Repository / Portfolio')}>
+                          Repository / Portfolio:{' '}
+                          <a href={proj.portfolioUrl} tabIndex={-1}>
+                            {proj.portfolioUrl}
+                          </a>
+                        </span>
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
               {pageBullets.length > 0 && (
                 <ul className="cv-bullet-list">
                   {pageBullets.map(({ bullet, bIdx }) => (
@@ -503,18 +583,20 @@ export function CvPreview({
           <ul className="cv-bullet-list">
             {visible.map(({ cert, idx }) => {
               const bulletLine = formatCertificateBulletLine(cert);
+              const certTitleUrl = cert.titleLinkUrl || (isCads ? cert.credentialUrl : null);
               return (
                 <li key={cert.id}>
                   <span {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}>
-                    {isCads && cert.credentialUrl ? (
-                      <a href={cert.credentialUrl} tabIndex={-1}>
+                    {certTitleUrl ? (
+                      <a href={certTitleUrl} tabIndex={-1}>
                         {bulletLine}
                       </a>
                     ) : (
                       bulletLine
                     )}
                   </span>
-                  {!isCads && cert.credentialUrl && (
+                  {cert.links && cert.links.length > 0 && renderMultiLinksInline(cert.links, `certificate-${idx}`, false)}
+                  {!isCads && cert.credentialUrl && (!cert.links || cert.links.length === 0) && (
                     <div className="cv-detail-line">
                       <span {...jumpProps(`certificate-${idx}-credentialUrl`, 'Credential URL')}>
                         Credential:{' '}
@@ -792,24 +874,49 @@ export function CvPreview({
             {pageNum > firstPage ? `${custom.title} (continued)` : custom.title}
           </span>
         </h2>
-        {visibleEntries.map(({ entry, idx, showHeader, pageBullets }) => (
-          <div key={entry.id} className="cv-entry">
-            {showHeader && (entry.heading || entry.subheading || entry.date) && (
-              <div
-                {...jumpProps(
-                  `custom-${custom.id}-entry-${idx}-heading`,
-                  `${custom.title} entry #${idx + 1}`,
-                )}
-                className="cv-entry-header cv-jump-target"
-              >
-                <span className="cv-entry-left">
-                  <strong>{entry.heading}</strong>
-                  {entry.heading && entry.subheading ? ' — ' : ''}
-                  <span>{entry.subheading}</span>
-                </span>
-                {entry.date && <span className="cv-entry-date">{entry.date}</span>}
-              </div>
-            )}
+        {pageNum === firstPage && custom.sectionLinks && custom.sectionLinks.length > 0 && (
+          renderMultiLinksInline(custom.sectionLinks, `custom-${custom.id}-seclink`, true)
+        )}
+        {visibleEntries.map(({ entry, idx, showHeader, pageBullets }) => {
+          const entryLinksInline = shouldRenderLinksInline(
+            entry.heading.length + entry.subheading.length,
+            entry.date.length,
+            entry.links,
+            entry.linkLayout,
+          );
+          return (
+            <div key={entry.id} className="cv-entry">
+              {showHeader && (entry.heading || entry.subheading || entry.date) && (
+                <>
+                  <div
+                    {...jumpProps(
+                      `custom-${custom.id}-entry-${idx}-heading`,
+                      `${custom.title} entry #${idx + 1}`,
+                    )}
+                    className="cv-entry-header cv-jump-target"
+                  >
+                    <span className="cv-entry-left">
+                      {entry.titleLinkUrl && entry.heading ? (
+                        <a href={entry.titleLinkUrl} tabIndex={-1}>
+                          <strong>{entry.heading}</strong>
+                        </a>
+                      ) : (
+                        <strong>{entry.heading}</strong>
+                      )}
+                      {entry.heading && entry.subheading ? ' — ' : ''}
+                      <span>{entry.subheading}</span>
+                      {entryLinksInline &&
+                        renderMultiLinksInline(entry.links, `custom-${custom.id}-entry-${idx}`, false)}
+                    </span>
+                    {entry.date && <span className="cv-entry-date">{entry.date}</span>}
+                  </div>
+                  {!entryLinksInline &&
+                    renderMultiLinksInline(entry.links, `custom-${custom.id}-entry-${idx}`, true)}
+                </>
+              )}
+              {showHeader && !(entry.heading || entry.subheading || entry.date) && (
+                renderMultiLinksInline(entry.links, `custom-${custom.id}-entry-${idx}`, true)
+              )}
             {pageBullets.length > 0 && (
               <ul className="cv-bullet-list">
                 {pageBullets.map(({ bullet, bIdx }) => (
@@ -826,8 +933,9 @@ export function CvPreview({
                 ))}
               </ul>
             )}
-          </div>
-        ))}
+            </div>
+          );
+        })}
       </section>
     );
   };

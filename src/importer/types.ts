@@ -22,6 +22,12 @@ export class ImportExtractionError extends Error {
   }
 }
 
+export interface ImportedRichLink {
+  label: string;
+  url: string;
+  isLinkedTitle?: boolean;
+}
+
 export interface ImportedLine {
   text: string;
   isHeading?: boolean;
@@ -29,6 +35,8 @@ export interface ImportedLine {
   isBullet?: boolean;
   page?: number;
   urls?: string[];
+  richLinks?: ImportedRichLink[];
+  isLinkOnlyLine?: boolean;
 }
 
 export interface ExtractedDocument {

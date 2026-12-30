@@ -1,5 +1,14 @@
+import { formatLinkForPlainText } from '../model/links';
 import { formatCertificateBulletLine } from '../model/normalize';
-import type { NormalizedCV } from '../model/types';
+import type { NormalizedCV, NormalizedLink } from '../model/types';
+
+function pushEntryLinksTxt(lines: string[], links: ReadonlyArray<NormalizedLink> | undefined): void {
+  if (!links || links.length === 0) return;
+  for (const link of links) {
+    const formatted = formatLinkForPlainText(link);
+    if (formatted) lines.push(formatted);
+  }
+}
 
 export function generatePlainText(cv: NormalizedCV): string {
   const lines: string[] = [];
@@ -20,7 +29,11 @@ export function generatePlainText(cv: NormalizedCV): string {
     lines.push(contactDetails.join(' | '));
   }
   if (cv.contact.links.length > 0) {
-    lines.push(cv.contact.links.map((l) => `${l.label}: ${l.text}`).join(' | '));
+    lines.push(
+      cv.contact.links
+        .map((l) => (l.id ? formatLinkForPlainText(l) : `${l.label}: ${l.text}`))
+        .join(' | '),
+    );
   }
 
   const isCads = cv.cvMode === 'cads';
@@ -55,6 +68,7 @@ export function generatePlainText(cv: NormalizedCV): string {
           if (edu.relevantCoursework) {
             lines.push(`Relevant Coursework: ${edu.relevantCoursework}`);
           }
+          pushEntryLinksTxt(lines, edu.links);
           if (edu.academicActivities) {
             lines.push(`- ${edu.academicActivities}`);
           }
@@ -72,6 +86,7 @@ export function generatePlainText(cv: NormalizedCV): string {
           const left = [exp.role, exp.organizationLine].filter(Boolean).join(' — ');
           const header = [left, exp.dateLabel].filter(Boolean).join(' | ');
           if (header) lines.push(header);
+          pushEntryLinksTxt(lines, exp.links);
           exp.bullets.forEach((bullet) => {
             lines.push(`- ${bullet}`);
           });
@@ -91,12 +106,13 @@ export function generatePlainText(cv: NormalizedCV): string {
           if (proj.technologies) {
             lines.push(`Technologies: ${proj.technologies}`);
           }
-          if (!isCads && proj.url) {
+          if (!isCads && proj.url && (!proj.links || proj.links.length === 0)) {
             lines.push(`Link: ${proj.url}`);
           }
-          if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
+          if (proj.portfolioUrl && proj.portfolioUrl !== proj.url && (!proj.links || proj.links.length === 0)) {
             lines.push(`Repository / Portfolio: ${proj.portfolioUrl}`);
           }
+          pushEntryLinksTxt(lines, proj.links);
           proj.bullets.forEach((bullet) => {
             lines.push(`- ${bullet}`);
           });
@@ -112,7 +128,10 @@ export function generatePlainText(cv: NormalizedCV): string {
         cv.certificates.forEach((cert) => {
           const bulletLine = formatCertificateBulletLine(cert);
           if (bulletLine) lines.push(`- ${bulletLine}`);
-          if (!isCads && cert.credentialUrl) lines.push(`Credential: ${cert.credentialUrl}`);
+          if (!isCads && cert.credentialUrl && (!cert.links || cert.links.length === 0)) {
+            lines.push(`Credential: ${cert.credentialUrl}`);
+          }
+          pushEntryLinksTxt(lines, cert.links);
         });
       }
       continue;
@@ -169,6 +188,7 @@ export function generatePlainText(cv: NormalizedCV): string {
           const left = [extra.role, extra.organization].filter(Boolean).join(' — ');
           const header = [left, extra.dateLabel].filter(Boolean).join(' | ');
           if (header) lines.push(header);
+          pushEntryLinksTxt(lines, extra.links);
           extra.bullets.forEach((bullet) => {
             lines.push(`- ${bullet}`);
           });
@@ -194,11 +214,15 @@ export function generatePlainText(cv: NormalizedCV): string {
     if (custom && custom.entries.length > 0) {
       lines.push('');
       lines.push(custom.title.toUpperCase());
+      if (custom.sectionLinks && custom.sectionLinks.length > 0) {
+        lines.push(custom.sectionLinks.map(formatLinkForPlainText).join(' | '));
+      }
       custom.entries.forEach((entry, idx) => {
         if (idx > 0) lines.push('');
         const left = [entry.heading, entry.subheading].filter(Boolean).join(' — ');
         const header = [left, entry.date].filter(Boolean).join(' | ');
         if (header) lines.push(header);
+        pushEntryLinksTxt(lines, entry.links);
         entry.bullets.forEach((bullet) => {
           lines.push(`- ${bullet}`);
         });

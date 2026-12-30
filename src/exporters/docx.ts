@@ -11,7 +11,7 @@ import {
   convertMillimetersToTwip,
 } from 'docx';
 import { formatCertificateBulletLine } from '../model/normalize';
-import type { NormalizedCV } from '../model/types';
+import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 
 // A4 portrait: 210mm x 297mm, CADS 20mm margins -> 170mm content width
 const PAGE_WIDTH_TWIP = convertMillimetersToTwip(210);
@@ -81,13 +81,52 @@ function makeSectionHeading(title: string, p: DocxPalette): Paragraph {
   });
 }
 
+function makeMultiLinkParagraph(
+  links: ReadonlyArray<NormalizedLink>,
+  p: DocxPalette,
+): Paragraph {
+  const runs: Array<TextRun | ExternalHyperlink> = [];
+  links.forEach((link, idx) => {
+    if (idx > 0) {
+      runs.push(
+        new TextRun({
+          text: ' | ',
+          font: p.fontFamily,
+          size: p.bodyHalfPt,
+          color: p.muted,
+        }),
+      );
+    }
+    runs.push(
+      new ExternalHyperlink({
+        link: link.url,
+        children: [
+          new TextRun({
+            text: link.text.trim() || link.label.trim() || link.url,
+            font: p.fontFamily,
+            size: p.bodyHalfPt,
+            color: p.link,
+            underline: {},
+          }),
+        ],
+      }),
+    );
+  });
+  return new Paragraph({
+    spacing: { before: 0, after: 35 },
+    children: runs,
+  });
+}
+
 function makeEntryHeader(
   titlePart: string,
   orgPart: string,
   datePart: string,
   p: DocxPalette,
   titleUrl?: string,
-): Paragraph {
+  inlineLinks?: ReadonlyArray<NormalizedLink>,
+  linkLayout: LinkLayout = 'auto',
+): Paragraph[] {
   const children: Array<TextRun | ExternalHyperlink> = [];
   if (titlePart) {
     const titleRun = new TextRun({
@@ -124,6 +163,42 @@ function makeEntryHeader(
       }),
     );
   }
+
+  const hasLinks = Boolean(inlineLinks && inlineLinks.length > 0);
+  const combinedLen =
+    titlePart.length +
+    orgPart.length +
+    datePart.length +
+    (inlineLinks ?? []).reduce((s, l) => s + (l.text || l.label).length + 3, 0);
+  const renderInline = hasLinks && (linkLayout === 'inline' || (linkLayout === 'auto' && combinedLen <= 78));
+
+  if (renderInline && inlineLinks) {
+    for (const lnk of inlineLinks) {
+      children.push(
+        new TextRun({
+          text: ' | ',
+          font: p.fontFamily,
+          size: p.bodyHalfPt,
+          color: p.muted,
+        }),
+      );
+      children.push(
+        new ExternalHyperlink({
+          link: lnk.url,
+          children: [
+            new TextRun({
+              text: lnk.text.trim() || lnk.label.trim() || lnk.url,
+              font: p.fontFamily,
+              size: p.bodyHalfPt,
+              color: p.link,
+              underline: {},
+            }),
+          ],
+        }),
+      );
+    }
+  }
+
   if (datePart) {
     children.push(
       new TextRun({
@@ -135,17 +210,25 @@ function makeEntryHeader(
     );
   }
 
-  return new Paragraph({
-    keepNext: true,
-    spacing: { before: 80, after: 30 },
-    tabStops: [
-      {
-        type: TabStopType.RIGHT,
-        position: p.contentWidthTwip,
-      },
-    ],
-    children,
-  });
+  const paragraphs: Paragraph[] = [
+    new Paragraph({
+      keepNext: true,
+      spacing: { before: 80, after: 30 },
+      tabStops: [
+        {
+          type: TabStopType.RIGHT,
+          position: p.contentWidthTwip,
+        },
+      ],
+      children,
+    }),
+  ];
+
+  if (hasLinks && !renderInline && inlineLinks) {
+    paragraphs.push(makeMultiLinkParagraph(inlineLinks, p));
+  }
+
+  return paragraphs;
 }
 
 function makeBodyParagraph(text: string, p: DocxPalette, color?: string): Paragraph {
@@ -311,14 +394,16 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
           }),
         );
       }
-      linkRuns.push(
-        new TextRun({
-          text: `${link.label}: `,
-          font: p.fontFamily,
-          size: p.contactHalfPt,
-          color: p.muted,
-        }),
-      );
+      if (!link.id) {
+        linkRuns.push(
+          new TextRun({
+            text: `${link.label}: `,
+            font: p.fontFamily,
+            size: p.contactHalfPt,
+            color: p.muted,
+          }),
+        );
+      }
       linkRuns.push(
         new ExternalHyperlink({
           link: link.url,
@@ -358,13 +443,33 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
         children.push(makeSectionHeading('Education', p));
         cv.education.forEach((edu) => {
           if (edu.degreeName) {
-            children.push(makeEntryHeader(edu.degreeName, '', edu.dateLabel, p));
+            children.push(
+              ...makeEntryHeader(
+                edu.degreeName,
+                '',
+                edu.dateLabel,
+                p,
+                edu.titleLinkUrl ?? undefined,
+                edu.links,
+                edu.linkLayout ?? 'auto',
+              ),
+            );
             const subLine = [edu.universityName, edu.gpaText].filter(Boolean).join(' | ');
             if (subLine) {
               children.push(makeBodyParagraph(subLine, p));
             }
           } else {
-            children.push(makeEntryHeader(edu.universityName, '', edu.dateLabel, p));
+            children.push(
+              ...makeEntryHeader(
+                edu.universityName,
+                '',
+                edu.dateLabel,
+                p,
+                edu.titleLinkUrl ?? undefined,
+                edu.links,
+                edu.linkLayout ?? 'auto',
+              ),
+            );
             if (edu.gpaText) {
               children.push(makeBodyParagraph(edu.gpaText, p));
             }
@@ -384,7 +489,17 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (cv.experience.length > 0) {
         children.push(makeSectionHeading('Experience', p));
         cv.experience.forEach((exp) => {
-          children.push(makeEntryHeader(exp.role, exp.organizationLine, exp.dateLabel, p));
+          children.push(
+            ...makeEntryHeader(
+              exp.role,
+              exp.organizationLine,
+              exp.dateLabel,
+              p,
+              exp.titleLinkUrl ?? undefined,
+              exp.links,
+              exp.linkLayout ?? 'auto',
+            ),
+          );
           exp.bullets.forEach((bullet) => {
             children.push(makeBulletParagraph(bullet, p));
           });
@@ -397,16 +512,27 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (cv.projects.length > 0) {
         children.push(makeSectionHeading('Projects', p));
         cv.projects.forEach((proj) => {
+          const hasStructuredLinks = Boolean(proj.links && proj.links.length > 0);
+          const effectiveTitleUrl =
+            proj.titleLinkUrl || (isCads && !hasStructuredLinks ? (proj.url ?? undefined) : undefined);
           children.push(
-            makeEntryHeader(proj.titleLine, '', proj.dateLabel, p, isCads ? (proj.url ?? undefined) : undefined),
+            ...makeEntryHeader(
+              proj.titleLine,
+              '',
+              proj.dateLabel,
+              p,
+              effectiveTitleUrl,
+              proj.links,
+              proj.linkLayout ?? 'auto',
+            ),
           );
           if (proj.technologies) {
             children.push(makeLabeledParagraph('Technologies', proj.technologies, p));
           }
-          if (!isCads && proj.url) {
+          if (!isCads && !hasStructuredLinks && proj.url) {
             children.push(makeLinkParagraph('Link', proj.url, p));
           }
-          if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
+          if (!hasStructuredLinks && proj.portfolioUrl && proj.portfolioUrl !== proj.url) {
             children.push(makeLinkParagraph('Repository / Portfolio', proj.portfolioUrl, p));
           }
           proj.bullets.forEach((bullet) => {
@@ -422,13 +548,16 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
         children.push(makeSectionHeading('Certificates and awards', p));
         cv.certificates.forEach((cert) => {
           const bulletLine = formatCertificateBulletLine(cert);
+          const certTitleUrl =
+            cert.titleLinkUrl || (isCads ? (cert.credentialUrl ?? undefined) : undefined);
           if (bulletLine) {
-            children.push(
-              makeBulletParagraph(bulletLine, p, isCads ? (cert.credentialUrl ?? undefined) : undefined),
-            );
+            children.push(makeBulletParagraph(bulletLine, p, certTitleUrl));
           }
-          if (!isCads && cert.credentialUrl) {
+          if (!isCads && cert.credentialUrl && (!cert.links || cert.links.length === 0)) {
             children.push(makeLinkParagraph('Credential', cert.credentialUrl, p));
+          }
+          if (cert.links && cert.links.length > 0) {
+            children.push(makeMultiLinkParagraph(cert.links, p));
           }
         });
       }
@@ -489,7 +618,17 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (cv.extracurriculars.length > 0) {
         children.push(makeSectionHeading('Extracurricular Activities', p));
         cv.extracurriculars.forEach((extra) => {
-          children.push(makeEntryHeader(extra.role, extra.organization, extra.dateLabel, p));
+          children.push(
+            ...makeEntryHeader(
+              extra.role,
+              extra.organization,
+              extra.dateLabel,
+              p,
+              extra.titleLinkUrl ?? undefined,
+              extra.links,
+              extra.linkLayout ?? 'auto',
+            ),
+          );
           extra.bullets.forEach((bullet) => {
             children.push(makeBulletParagraph(bullet, p));
           });
@@ -512,9 +651,24 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     const custom = customById.get(sectionKey);
     if (custom && custom.entries.length > 0) {
       children.push(makeSectionHeading(custom.title, p));
+      if (custom.sectionLinks && custom.sectionLinks.length > 0) {
+        children.push(makeMultiLinkParagraph(custom.sectionLinks, p));
+      }
       custom.entries.forEach((entry) => {
         if (entry.heading || entry.subheading || entry.date) {
-          children.push(makeEntryHeader(entry.heading, entry.subheading, entry.date, p));
+          children.push(
+            ...makeEntryHeader(
+              entry.heading,
+              entry.subheading,
+              entry.date,
+              p,
+              entry.titleLinkUrl ?? undefined,
+              entry.links,
+              entry.linkLayout ?? 'auto',
+            ),
+          );
+        } else if (entry.links && entry.links.length > 0) {
+          children.push(makeMultiLinkParagraph(entry.links, p));
         }
         entry.bullets.forEach((bullet) => {
           children.push(makeBulletParagraph(bullet, p));

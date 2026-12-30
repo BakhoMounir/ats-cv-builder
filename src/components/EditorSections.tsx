@@ -44,6 +44,7 @@ import {
 } from '../model/validation';
 import { BulletListEditor } from './BulletListEditor';
 import { BulletWritingGuide } from './BulletWritingGuide';
+import { LinkListEditor } from './LinkListEditor';
 
 export type ErrorMap = Record<string, string>;
 
@@ -446,6 +447,16 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
           </button>
         </div>
       </div>
+
+      <LinkListEditor
+        title="Professional Links (Multi-Link Manager)"
+        context="header"
+        fieldPrefix="header"
+        links={contact.professionalLinks ?? []}
+        onChange={(professionalLinks) => onChange({ ...contact, professionalLinks })}
+        addButtonLabel="+ Add Professional Link"
+        errors={errors}
+      />
     </section>
   );
 }
@@ -758,6 +769,20 @@ export function EducationSection({ entries, errors, onChange }: EducationSection
                 onChange={(e) => updateEntry(index, { academicActivities: e.target.value })}
               />
             </div>
+
+            <LinkListEditor
+              title="Education Links"
+              context="education"
+              fieldPrefix={prefix}
+              links={edu.links ?? []}
+              onChange={(links) => updateEntry(index, { links })}
+              linkLayout={edu.linkLayout ?? 'auto'}
+              onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+              allowLinkedTitle
+              compact
+              addButtonLabel="+ Add Education Link"
+              errors={errors}
+            />
           </div>
         );
       })}
@@ -1062,6 +1087,20 @@ export function ExperienceSection({
                   errorMessage={errors[`${prefix}-bullet-0`]}
                   onChange={(bullets) => updateEntry(index, { bullets })}
                 />
+
+                <LinkListEditor
+                  title="Experience Links"
+                  context="experience"
+                  fieldPrefix={prefix}
+                  links={exp.links ?? []}
+                  onChange={(links) => updateEntry(index, { links })}
+                  linkLayout={exp.linkLayout ?? 'auto'}
+                  onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+                  allowLinkedTitle
+                  compact
+                  addButtonLabel="+ Add Experience Link"
+                  errors={errors}
+                />
               </div>
             );
           })}
@@ -1305,6 +1344,19 @@ export function ProjectsSection({
               minBullets={1}
               errorMessage={errors[`${prefix}-bullet-0`]}
               onChange={(bullets) => updateEntry(index, { bullets })}
+            />
+
+            <LinkListEditor
+              title="Project Links"
+              context="project"
+              fieldPrefix={prefix}
+              links={proj.links ?? []}
+              onChange={(links) => updateEntry(index, { links })}
+              linkLayout={proj.linkLayout ?? 'auto'}
+              onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+              allowLinkedTitle
+              addButtonLabel="+ Add Project Link"
+              errors={errors}
             />
           </div>
         );
@@ -1556,6 +1608,20 @@ export function CertificatesSection({
                     )}
                   </div>
                 </div>
+
+                <LinkListEditor
+                  title="Verification & Award Links"
+                  context="certificate"
+                  fieldPrefix={prefix}
+                  links={cert.links ?? []}
+                  onChange={(links) => updateEntry(index, { links })}
+                  linkLayout={cert.linkLayout ?? 'auto'}
+                  onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+                  allowLinkedTitle
+                  compact
+                  addButtonLabel="+ Add Credential Link"
+                  errors={errors}
+                />
               </div>
             );
           })}
@@ -2431,6 +2497,20 @@ export function ExtracurricularSection({
               errorMessage={errors[`${prefix}-bullet-0`]}
               onChange={(bullets) => updateEntry(index, { bullets })}
             />
+
+            <LinkListEditor
+              title="Activity Links"
+              context="extracurricular"
+              fieldPrefix={prefix}
+              links={extra.links ?? []}
+              onChange={(links) => updateEntry(index, { links })}
+              linkLayout={extra.linkLayout ?? 'auto'}
+              onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+              allowLinkedTitle
+              compact
+              addButtonLabel="+ Add Activity Link"
+              errors={errors}
+            />
           </div>
         );
       })}
@@ -2521,6 +2601,17 @@ export function CustomSectionEditor({
         Use the <strong>↑</strong> and <strong>↓</strong> arrows above to place this section
         anywhere in your CV (e.g., Publications, Research, Volunteering, Open Source, or Honors).
       </p>
+
+      <LinkListEditor
+        title="Section-Level Links (e.g., Google Scholar, ORCID)"
+        context="publication-section"
+        fieldPrefix={`${prefix}-seclink`}
+        links={section.sectionLinks ?? []}
+        onChange={(sectionLinks) => onChange({ ...section, sectionLinks })}
+        compact
+        addButtonLabel="+ Add Section Profile Link"
+        errors={errors}
+      />
 
       <div className="field">
         <label htmlFor={`${prefix}-title`}>
@@ -2631,6 +2722,24 @@ export function CustomSectionEditor({
               minBullets={0}
               maxBullets={6}
               onChange={(bullets) => updateEntry(index, { bullets })}
+            />
+
+            <LinkListEditor
+              title={
+                /publication|paper|research/i.test(section.title)
+                  ? 'Publication Links'
+                  : 'Entry Links'
+              }
+              context={/publication|paper|research/i.test(section.title) ? 'publication' : 'custom'}
+              fieldPrefix={entryPrefix}
+              links={entry.links ?? []}
+              onChange={(links) => updateEntry(index, { links })}
+              linkLayout={entry.linkLayout ?? 'auto'}
+              onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+              allowLinkedTitle
+              compact
+              addButtonLabel="+ Add Entry Link"
+              errors={errors}
             />
           </div>
         );

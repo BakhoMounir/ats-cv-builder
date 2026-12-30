@@ -151,6 +151,15 @@ export function applyImportedDraft(
             ),
         ),
       ],
+      professionalLinks: [
+        ...(existing.contact.professionalLinks ?? []),
+        ...(reviewed.contact.professionalLinks ?? []).filter(
+          (l) =>
+            !(existing.contact.professionalLinks ?? []).some(
+              (ex) => ex.url.trim().toLowerCase() === l.url.trim().toLowerCase(),
+            ),
+        ),
+      ].map((l, idx) => ({ ...l, order: idx })),
     },
     objective: existing.objective.text.trim()
       ? existing.objective

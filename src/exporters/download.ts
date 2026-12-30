@@ -1,6 +1,7 @@
 import { buildCadsFilename } from '../model/normalize';
 import type { NormalizedCV } from '../model/types';
 import { generateDocxBlob } from './docx';
+import { generateMarkdown } from './markdown';
 import { generatePdf, type PdfGenerationResult } from './pdf';
 import { generatePlainText } from './txt';
 
@@ -8,6 +9,7 @@ export const MIME_TYPES = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   txt: 'text/plain;charset=utf-8',
+  md: 'text/markdown;charset=utf-8',
 } as const;
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -53,6 +55,14 @@ export function exportCvAsTxt(cv: NormalizedCV): { filename: string } {
   const text = generatePlainText(cv);
   const filename = buildCadsFilename(cv, 'txt');
   const blob = new Blob([text], { type: MIME_TYPES.txt });
+  triggerBlobDownload(blob, filename);
+  return { filename };
+}
+
+export function exportCvAsMarkdown(cv: NormalizedCV): { filename: string } {
+  const md = generateMarkdown(cv);
+  const filename = buildCadsFilename(cv, 'txt').replace(/\.txt$/i, '.md');
+  const blob = new Blob([md], { type: MIME_TYPES.md });
   triggerBlobDownload(blob, filename);
   return { filename };
 }

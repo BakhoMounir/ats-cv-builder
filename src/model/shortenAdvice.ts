@@ -1,6 +1,7 @@
 import { MAX_CV_PAGES, type PdfLayoutItem } from '../exporters/pdf';
 import { OBJECTIVE_RECOMMENDED_MAX_WORDS } from './constants';
 import { countWords } from './guidance';
+import { formatShortVisibleUrl } from './links';
 import type { CVDraft, NormalizedCV } from './types';
 import { countNonEmptyBullets } from './validation';
 
@@ -85,6 +86,47 @@ export function buildShortenSuggestions(
       entrySpanMap.set(item.entryId, item);
     }
   }
+
+  // 0. Link-specific overflow suggestions (header links > 3, multi-link projects, long visible URLs)
+  const visibleHeaderLinks = (draft.contact.professionalLinks ?? []).filter(
+    (l) => l.visible !== false && l.url.trim().length > 0,
+  );
+  if (visibleHeaderLinks.length > 3) {
+    addCandidate({
+      id: 'links-header-count',
+      locationLabel: 'Contact & Header → Professional Links',
+      fieldId: 'header-link-0-url',
+      excerpt: `${visibleHeaderLinks.length} links in header`,
+      advice:
+        'Keep your 3 most relevant links in the header and move secondary profiles (such as Google Scholar or ORCID) to their related section (~1 line saved).',
+      onOverflowPage: false,
+      score: 72,
+    });
+  }
+
+  draft.projects.forEach((proj, idx) => {
+    const visibleProjLinks = (proj.links ?? []).filter(
+      (l) => l.visible !== false && l.url.trim().length > 0,
+    );
+    const hasLongVisibleUrl = visibleProjLinks.some(
+      (l) =>
+        (l.displayMode === 'full-url' || l.displayMode === 'short-url') &&
+        formatShortVisibleUrl(l.url).length > 48,
+    );
+    if (visibleProjLinks.length > 3 || hasLongVisibleUrl) {
+      addCandidate({
+        id: `links-proj-${proj.id}`,
+        locationLabel: `Projects → ${proj.title || `Project #${idx + 1}`}`,
+        fieldId: `project-${idx}-link-0-url`,
+        excerpt: `${visibleProjLinks.length} project links`,
+        advice: hasLongVisibleUrl
+          ? 'Switch long project URLs to "Platform label" or "Hyperlinked title" to reclaim 1–2 wrapped lines.'
+          : 'Hyperlink the primary repository on the project title or keep the 2–3 most useful links.',
+        onOverflowPage: false,
+        score: 76,
+      });
+    }
+  });
 
   // 1. Specific overflow bullets of entries that start on page 1–2 and spill onto page 3+
   for (const item of layoutItems) {
