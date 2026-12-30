@@ -298,9 +298,16 @@ export async function generatePdf(
   doc.setCreationDate(new Date(0));
   doc.setModificationDate(new Date(0));
 
-  const regular = await doc.embedFont(fontsBytes.regular, { subset: true });
-  const bold = await doc.embedFont(fontsBytes.bold, { subset: true });
-  const italic = await doc.embedFont(fontsBytes.italic, { subset: true });
+  // Embed full TrueType fonts (subset: false) and disable OpenType ligature substitution
+  // so Carlito (Calibri) and Liberation Sans (Arial) never suffer pdf-lib/fontkit ti/fi ligature
+  // spacing or missing-glyph corruption across PDF viewers.
+  const fontOpts = {
+    subset: false,
+    features: { liga: false, clig: false, dlig: false, calt: false },
+  };
+  const regular = await doc.embedFont(fontsBytes.regular, fontOpts);
+  const bold = await doc.embedFont(fontsBytes.bold, fontOpts);
+  const italic = await doc.embedFont(fontsBytes.italic, fontOpts);
 
   const {
     isCads,
@@ -482,14 +489,14 @@ export async function generatePdf(
       font: bold,
       color: accentInk,
     });
-    const ruleY = y - 2.4;
+    const ruleY = y - 2.2;
     page.drawLine({
       start: { x: marginX, y: ruleY },
       end: { x: A4_WIDTH_PT - marginX, y: ruleY },
       thickness: 0.75,
       color: ruleInk,
     });
-    y = ruleY - Math.max(10.5, lineHeightBody * 0.92);
+    y = ruleY - Math.max(9.5, lineHeightBody * 0.84);
   };
 
   const drawMultiLinkRow = (
@@ -957,10 +964,10 @@ export async function generatePdf(
   // =========================================================================
   if (cv.contact.fullName) {
     const displayName = isCads ? cv.contact.fullName.toUpperCase() : cv.contact.fullName;
-    drawHeaderLines(displayName, bold, nameSize, nameSize + 2.5, headingInk, isCads);
+    drawHeaderLines(displayName, bold, nameSize, nameSize + 1.5, headingInk, isCads);
   }
   if (cv.contact.targetRole) {
-    drawHeaderLines(cv.contact.targetRole, bold, roleSize, roleSize + 2.5, textInk, isCads);
+    drawHeaderLines(cv.contact.targetRole, bold, roleSize, roleSize + 1.5, textInk, isCads);
   }
   const contactLine = [cv.contact.location, cv.contact.phone, cv.contact.email]
     .filter(Boolean)

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
@@ -11,6 +12,11 @@ import {
   extractFromPdfBytes,
   extractFromPlainText,
 } from '../importer/extractors';
+import {
+  applyImportedDraft,
+  collectAllProposedEntryIds,
+  findDuplicateEntryIds,
+} from '../importer/merge';
 import { parseExtractedDocument } from '../importer/parser';
 import { reviewBulletHeuristic } from '../model/bulletReview';
 import { canonicalizeLinkDestination, normalizeLinkList } from '../model/links';
@@ -556,4 +562,118 @@ describe('Final CADS Production Polish & Regression Verification', () => {
     expect(mdParsed.proposed.experience.length).toBe(3);
     expect((mdParsed.proposed.publications ?? []).length).toBe(2);
   });
+
+  it('fits the dense anonymized reference CV on 1 A4 page at default 11pt (Arial & Calibri) and preserves Replace vs Merge isolation', async () => {
+    for (const [family, fonts] of [
+      ['Arial', LIBERATION_FONTS],
+      ['Calibri', CARLITO_FONTS],
+    ] as const) {
+      const draft11 = buildAnonymizedReferenceCv(family);
+      draft11.typography = { fontFamily: family, bodyFontSizePt: 11 };
+      const cv11 = normalizeCV(draft11);
+      const pdf11 = await generatePdf(cv11, fonts);
+      expect(pdf11.pageCount, `${family} 11pt should fit on 1 A4 page`).toBe(1);
+    }
+
+    // Verify Replace mode preserves every valid entry when replacing a populated draft with itself,
+    // and Merge mode does not duplicate entries or professional links on repeated imports.
+    const populated = buildAnonymizedReferenceCv('Arial');
+    const allIds = new Set(collectAllProposedEntryIds(populated));
+    const replaced = applyImportedDraft(populated, populated, allIds, 'replace');
+    expect(replaced.education).toHaveLength(2);
+    expect(replaced.experience).toHaveLength(3);
+    expect(replaced.projects).toHaveLength(3);
+    expect(replaced.publications).toHaveLength(2);
+    expect(replaced.certificates).toHaveLength(7);
+    expect(replaced.skills.personal).toHaveLength(3);
+
+    const dupes = findDuplicateEntryIds(populated, populated);
+    const nonDupeIds = new Set(collectAllProposedEntryIds(populated).filter((id) => !dupes.has(id)));
+    const merged = applyImportedDraft(populated, populated, nonDupeIds, 'fill');
+    expect(merged.education).toHaveLength(2);
+    expect(merged.experience).toHaveLength(3);
+    expect(merged.projects).toHaveLength(3);
+    expect(merged.publications).toHaveLength(2);
+    expect(merged.certificates).toHaveLength(7);
+    expect(merged.skills.personal).toHaveLength(3);
+    expect(merged.contact.professionalLinks?.length).toBe(populated.contact.professionalLinks?.length);
+
+    // Verify wrapped multi-word skills (e.g. "INT8\nquantization") stay as one skill and "et al." stays in authors
+    const wrappedSkillsDoc = parseExtractedDocument(
+      extractFromPlainText(
+        [
+          'Youssef Mansour',
+          'AI/ML Engineer',
+          'Cairo, Egypt | +20 100 000 0000 | youssef@example.com',
+          '',
+          'PUBLICATIONS',
+          '- M. Francies, Y. Mansour et al. REGLAT for Dialectal Arabic MT Error Detection. ArabicNLP 2026, pp. 842–847.',
+          '',
+          'SKILLS',
+          'Technical: Python, PyTorch, NLP, INT8',
+          'quantization, LangGraph, PostgreSQL',
+          'Languages: Arabic (Native), English (CEFR C1)',
+          'Personal: Analytical thinking, problem-solving, teamwork',
+        ].join('\n'),
+        'paste',
+      ),
+    );
+    expect(wrappedSkillsDoc.proposed.skills.technical).toContain('INT8 quantization');
+    expect(wrappedSkillsDoc.proposed.skills.technical).not.toContain('INT8');
+    expect(wrappedSkillsDoc.proposed.publications?.[0].authors).toContain('et al');
+    expect(wrappedSkillsDoc.proposed.skills.personal?.map((p) => p.name)).toEqual([
+      'Analytical thinking',
+      'problem-solving',
+      'teamwork',
+    ]);
+  });
+
+  const hasLibreOffice = (() => {
+    try {
+      execFileSync('which', ['libreoffice'], { stdio: 'pipe' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  it.skipIf(!hasLibreOffice)(
+    'produces 1-page DOCX exports in LibreOffice across Arial and Calibri at both 11pt and 10.5pt',
+    async () => {
+      const dir = fs.mkdtempSync(path.join(process.cwd(), '.lo-docx-reg-'));
+      try {
+        for (const family of ['Arial', 'Calibri'] as const) {
+          for (const bodyFontSizePt of [11, 10.5] as const) {
+            const draft = buildAnonymizedReferenceCv(family);
+            draft.typography = { fontFamily: family, bodyFontSizePt };
+            const cv = normalizeCV(draft);
+            const docxBytes = await generateDocxBytes(cv);
+
+            const zip = await JSZip.loadAsync(docxBytes);
+            const docXml = await zip.file('word/document.xml')!.async('string');
+            expect(docXml).toContain('w:lineRule="exact"');
+            expect(docXml).toContain('w:hanging="180"');
+            expect(docXml).not.toContain('<w:tbl');
+
+            const docxPath = path.join(dir, `ref_${family}_${bodyFontSizePt}.docx`);
+            fs.writeFileSync(docxPath, docxBytes);
+            execFileSync(
+              'libreoffice',
+              ['--headless', '--convert-to', 'pdf', '--outdir', dir, docxPath],
+              { stdio: 'pipe', timeout: 30000 },
+            );
+            const pdfPath = path.join(dir, `ref_${family}_${bodyFontSizePt}.pdf`);
+            const convertedPdf = await PDFDocument.load(new Uint8Array(fs.readFileSync(pdfPath)));
+            expect(
+              convertedPdf.getPageCount(),
+              `LibreOffice DOCX ${family} ${bodyFontSizePt}pt page count`,
+            ).toBe(1);
+          }
+        }
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    60000,
+  );
 });

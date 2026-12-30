@@ -44,5 +44,6 @@ Generated and verified locally in `samples/`:
 
 ## 3. Live Browser QA & Release Status
 
-- **Live Chromium / Playwright E2E QA:** Verified against the local `/ats-cv-builder/` production preview across 5 viewports (`1920×1080`, `1366×768`, `768×1024`, `390×844`, `360×800`) with `0 px` horizontal overflow, `0` console errors, `0` failed asset requests, `0` external network calls transmitting CV data, and `0` unlabeled form controls or buttons.
+- **Live Chromium / Playwright E2E QA:** Verified against the local `/ats-cv-builder/` production preview across 5 viewports (`1920×1080`, `1366×768`, `768×1024`, `390×844`, `360×800`) including clean import, repeated merge import, replace populated draft, editing, saving, reloading, and PDF/DOCX/TXT exports with `0 px` horizontal overflow, `0` console errors, `0` failed asset requests, `0` external network calls transmitting CV data, and `0` unlabeled form controls or buttons.
+- **4-Config PDF & DOCX Pagination Matrix:** Verified 1-page A4 output for both PDF (Poppler + Ghostscript visual checks with OpenType ligature substitution disabled) and DOCX (LibreOffice Writer with Liberation Sans / Carlito metrics) across `Arial 11 pt`, `Arial 10.5 pt`, `Calibri 11 pt`, and `Calibri 10.5 pt`.
 - **Remote Deployment:** Changes have **not** been committed, pushed, or deployed pending explicit user approval.

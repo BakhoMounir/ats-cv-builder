@@ -93,28 +93,31 @@ export function resolveLayoutTokens(
     ? clampCadsBodySize(typography?.bodyFontSizePt)
     : Math.max(9.5, Math.min(12, typography?.bodyFontSizePt ?? 10.5));
 
-  // Scale slightly tighter when bodyPt is 10.5 so dense 1-page student CVs fit cleanly without shrinking fonts
   const isCompact = bodyPt <= 10.5;
-  const namePt = isCads ? (isCompact ? 18 : 19) : 20;
-  const rolePt = isCads ? (isCompact ? 11.5 : 12) : 11;
-  const sectionHeadingPt = isCads ? (isCompact ? 11 : 11.5) : 10.5;
-  const contactPt = isCads ? Math.max(10, Math.min(11, bodyPt - 0.5)) : 9.5;
+  const isDefaultDense = bodyPt <= 11;
+  const namePt = isCads ? (isDefaultDense ? 18 : 19) : 20;
+  const rolePt = isCads ? (isDefaultDense ? 11.5 : 12) : 11;
+  const sectionHeadingPt = isCads ? (isCompact ? 10.75 : isDefaultDense ? 11 : 11.5) : 10.5;
+  const contactPt = isCads ? (isDefaultDense ? 10 : 10.5) : 9.5;
 
-  const lineHeightBodyPt = Number((bodyPt * (isCompact ? 1.143 : 1.18)).toFixed(2));
-  const lineHeightContactPt = Number((contactPt * 1.16).toFixed(2));
+  // Tight single-spacing in CADS 10.5–11pt recovers 1-page efficiency without ever shrinking font size
+  const lineHeightBodyPt = Number(
+    (bodyPt * (isCads ? (isCompact ? 1.13 : isDefaultDense ? 1.125 : 1.16) : 1.18)).toFixed(2),
+  );
+  const lineHeightContactPt = Number((contactPt * 1.14).toFixed(2));
 
-  // ~15mm vertical, ~18mm horizontal for standard 11–12pt CADS;
-  // at 10.5pt matches the dense 1-page reference CV margins (11.5mm vertical, 12.7mm horizontal)
-  const marginVerticalMm = isCads ? (isCompact ? 11.5 : 15) : 14;
-  const marginHorizontalMm = isCads ? (isCompact ? 12.7 : 18) : 15;
+  // Efficient CADS margins at 10.5–11pt (11.5–12mm vertical, 12.7mm horizontal — matching 0.5in reference PDF),
+  // roomier 14mm × 15mm at 11.5–12pt
+  const marginVerticalMm = isCads ? (isCompact ? 11.2 : isDefaultDense ? 11.8 : 14) : 14;
+  const marginHorizontalMm = isCads ? (isDefaultDense ? 12.7 : 15) : 15;
   const marginVerticalPt = Number((marginVerticalMm * MM_TO_PT).toFixed(2));
   const marginHorizontalPt = Number((marginHorizontalMm * MM_TO_PT).toFixed(2));
   const contentWidthPt = Number((A4_WIDTH_PT - marginHorizontalPt * 2).toFixed(2));
 
-  const sectionBeforePt = isCads ? (isCompact ? 4.2 : 6.5) : 6;
-  const sectionAfterPt = isCads ? (isCompact ? 1.2 : 3) : 2.5;
-  const entryGapPt = isCads ? (isCompact ? 1.8 : 3.5) : 4.5;
-  const bulletGapPt = isCads ? (isCompact ? 0.4 : 1.5) : 1.5;
+  const sectionBeforePt = isCads ? (isCompact ? 3.2 : isDefaultDense ? 3.5 : 5.5) : 6;
+  const sectionAfterPt = isCads ? (isDefaultDense ? 0.8 : 2) : 2.5;
+  const entryGapPt = isCads ? (isDefaultDense ? 1.4 : 2.8) : 4.5;
+  const bulletGapPt = isCads ? (isDefaultDense ? 0.2 : 0.8) : 1.5;
   const bulletIndentPt = 12;
 
   const atsPlain = Boolean(options?.atsPlainDocx);

@@ -4,6 +4,7 @@ import {
   Document,
   ExternalHyperlink,
   HeadingLevel,
+  LineRuleType,
   Packer,
   Paragraph,
   TabStopType,
@@ -33,6 +34,8 @@ interface DocxPalette {
   sectionBeforeTwip: number;
   sectionAfterTwip: number;
   entryGapTwip: number;
+  lineHeightTwip: number;
+  bulletGapTwip: number;
   headingInk: string;
   text: string;
   muted: string;
@@ -43,6 +46,9 @@ interface DocxPalette {
 
 function resolveDocxPalette(cv: NormalizedCV, atsPlainDocx = false): DocxPalette {
   const t = resolveLayoutTokens(cv.cvMode, cv.typography, { atsPlainDocx });
+  // Compensate slightly (~0.8mm) for OOXML Heading2 border + list geometry so Word/LibreOffice
+  // pagination matches the authoritative A4 PDF without shrinking font size or clipping.
+  const docxMarginVerticalMm = t.isCads && t.bodyPt <= 11 ? Math.max(10.5, t.marginVerticalMm - 0.8) : t.marginVerticalMm;
   return {
     fontFamily: t.fontFamily,
     bodyHalfPt: Math.round(t.bodyPt * 2),
@@ -50,12 +56,14 @@ function resolveDocxPalette(cv: NormalizedCV, atsPlainDocx = false): DocxPalette
     nameHalfPt: Math.round(t.namePt * 2),
     roleHalfPt: Math.round(t.rolePt * 2),
     contactHalfPt: Math.round(t.contactPt * 2),
-    marginVerticalTwip: convertMillimetersToTwip(t.marginVerticalMm),
+    marginVerticalTwip: convertMillimetersToTwip(docxMarginVerticalMm),
     marginHorizontalTwip: convertMillimetersToTwip(t.marginHorizontalMm),
     contentWidthTwip: convertMillimetersToTwip(A4_WIDTH_MM - t.marginHorizontalMm * 2),
-    sectionBeforeTwip: Math.round(t.sectionBeforePt * 20),
+    sectionBeforeTwip: Math.round(Math.max(2.5, t.sectionBeforePt - 0.6) * 20),
     sectionAfterTwip: Math.round(t.sectionAfterPt * 20),
     entryGapTwip: Math.round(t.entryGapPt * 20),
+    lineHeightTwip: Math.round(t.lineHeightBodyPt * 20),
+    bulletGapTwip: Math.round(t.bulletGapPt * 20),
     headingInk: t.colors.headingHex,
     text: t.colors.bodyHex,
     muted: t.colors.mutedHex,
@@ -69,11 +77,16 @@ function makeSectionHeading(title: string, p: DocxPalette): Paragraph {
   return new Paragraph({
     heading: HeadingLevel.HEADING_2,
     keepNext: true,
-    spacing: { before: p.sectionBeforeTwip, after: p.sectionAfterTwip },
+    spacing: {
+      before: p.sectionBeforeTwip,
+      after: 10,
+      line: Math.round(p.headingHalfPt * 10.2),
+      lineRule: LineRuleType.AT_LEAST,
+    },
     border: {
       bottom: {
         color: p.rule,
-        space: 2,
+        space: 1,
         style: BorderStyle.SINGLE,
         size: 6,
       },
@@ -222,7 +235,12 @@ function makeEntryHeader(
   const paragraphs: Paragraph[] = [
     new Paragraph({
       keepNext: true,
-      spacing: { before: isFirstInSection ? 20 : p.entryGapTwip, after: 20 },
+      spacing: {
+        before: isFirstInSection ? 0 : p.entryGapTwip,
+        after: 0,
+        line: p.lineHeightTwip,
+        lineRule: LineRuleType.EXACT,
+      },
       tabStops: [
         {
           type: TabStopType.RIGHT,
@@ -279,14 +297,14 @@ function makeItalicSubLine(
   }
   return new Paragraph({
     keepNext: true,
-    spacing: { before: 0, after: 25 },
+    spacing: { before: 0, after: 0, line: p.lineHeightTwip, lineRule: LineRuleType.EXACT },
     children: runs,
   });
 }
 
 function makeBodyParagraph(text: string, p: DocxPalette, color?: string): Paragraph {
   return new Paragraph({
-    spacing: { before: 0, after: 30 },
+    spacing: { before: 0, after: 0, line: p.lineHeightTwip, lineRule: LineRuleType.EXACT },
     children: [
       new TextRun({
         text,
@@ -303,12 +321,13 @@ function makeLabeledParagraph(
   value: string,
   p: DocxPalette,
   separator = ': ',
-  afterSpacing = 30,
+  _afterSpacing = 30,
   asBullet = false,
 ): Paragraph {
+  void _afterSpacing;
   return new Paragraph({
-    ...(asBullet ? { bullet: { level: 0 } } : {}),
-    spacing: { before: 0, after: afterSpacing },
+    ...(asBullet ? { bullet: { level: 0 }, indent: { left: 280, hanging: 180 } } : {}),
+    spacing: { before: 0, after: 0, line: p.lineHeightTwip, lineRule: LineRuleType.EXACT },
     children: [
       new TextRun({
         text: `${label}${separator}`,
@@ -363,7 +382,8 @@ function makeBulletParagraph(text: string, p: DocxPalette, url?: string): Paragr
   });
   return new Paragraph({
     bullet: { level: 0 },
-    spacing: { before: 0, after: 25 },
+    indent: { left: 280, hanging: 180 },
+    spacing: { before: 0, after: 0, line: p.lineHeightTwip, lineRule: LineRuleType.EXACT },
     children: [url ? new ExternalHyperlink({ link: url, children: [run] }) : run],
   });
 }
@@ -375,7 +395,7 @@ function makePublicationBulletParagraph(
 ): Paragraph {
   const children: Array<TextRun | ExternalHyperlink> = [];
   if (pub.authors) {
-    const authText = pub.authors.endsWith('.') ? `${pub.authors} ` : `${pub.authors}. `;
+    const authText = pub.authors.endsWith('.') ? pub.authors : `${pub.authors}.`;
     for (const seg of splitAuthorsWithCandidateBold(authText, candidateFullName)) {
       children.push(
         new TextRun({
@@ -387,6 +407,14 @@ function makePublicationBulletParagraph(
         }),
       );
     }
+    children.push(
+      new TextRun({
+        text: ' ',
+        font: p.fontFamily,
+        size: p.bodyHalfPt,
+        color: p.text,
+      }),
+    );
   }
   const titleText = pub.displayTitle || pub.title;
   if (titleText) {
@@ -429,7 +457,8 @@ function makePublicationBulletParagraph(
   }
   return new Paragraph({
     bullet: { level: 0 },
-    spacing: { before: 0, after: 25 },
+    indent: { left: 280, hanging: 180 },
+    spacing: { before: 0, after: 0, line: p.lineHeightTwip, lineRule: LineRuleType.EXACT },
     children,
   });
 }
@@ -449,7 +478,12 @@ export function buildDocxDocument(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
         alignment: headerAlign,
-        spacing: { before: 0, after: 30 },
+        spacing: {
+          before: 0,
+          after: 10,
+          line: Math.round(p.nameHalfPt * 10.8),
+          lineRule: LineRuleType.AT_LEAST,
+        },
         children: [
           new TextRun({
             text: isCads ? cv.contact.fullName.toUpperCase() : cv.contact.fullName,
@@ -467,7 +501,12 @@ export function buildDocxDocument(
     children.push(
       new Paragraph({
         alignment: headerAlign,
-        spacing: { before: 0, after: 30 },
+        spacing: {
+          before: 0,
+          after: 10,
+          line: Math.round(p.roleHalfPt * 10.8),
+          lineRule: LineRuleType.AT_LEAST,
+        },
         children: [
           new TextRun({
             text: cv.contact.targetRole,
@@ -490,7 +529,12 @@ export function buildDocxDocument(
     children.push(
       new Paragraph({
         alignment: headerAlign,
-        spacing: { before: 0, after: 25 },
+        spacing: {
+          before: 0,
+          after: 10,
+          line: Math.round(p.contactHalfPt * 11),
+          lineRule: LineRuleType.AT_LEAST,
+        },
         children: [
           new TextRun({
             text: contactDetails.join(' | '),
@@ -533,7 +577,12 @@ export function buildDocxDocument(
     children.push(
       new Paragraph({
         alignment: headerAlign,
-        spacing: { before: 0, after: 60 },
+        spacing: {
+          before: 0,
+          after: 20,
+          line: Math.round(p.contactHalfPt * 11),
+          lineRule: LineRuleType.AT_LEAST,
+        },
         children: linkRuns,
       }),
     );
@@ -832,6 +881,14 @@ export function buildDocxDocument(
             font: p.fontFamily,
             size: p.bodyHalfPt,
             color: p.text,
+          },
+          paragraph: {
+            spacing: {
+              line: p.lineHeightTwip,
+              lineRule: LineRuleType.AT_LEAST,
+              before: 0,
+              after: 0,
+            },
           },
         },
       },

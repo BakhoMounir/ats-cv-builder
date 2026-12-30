@@ -1,10 +1,19 @@
+import { canonicalizeLinkDestination } from '../model/links';
 import { deduplicateSkills } from '../model/normalize';
 import type { CVDraft } from '../model/types';
 import type { ImportMergeMode } from './types';
 
 function normKey(...parts: string[]): string {
   return parts
-    .map((p) => p.trim().toLowerCase().replace(/\s+/g, ' '))
+    .map((p) =>
+      p
+        .trim()
+        .replace(/[’‘`]/g, "'")
+        .replace(/[“”]/g, '"')
+        .replace(/[–—]/g, '-')
+        .toLowerCase()
+        .replace(/\s+/g, ' '),
+    )
     .join('||');
 }
 
@@ -153,24 +162,42 @@ export function applyImportedDraft(
       githubUrl: fillStr(existing.contact.githubUrl, reviewed.contact.githubUrl),
       portfolioUrl: fillStr(existing.contact.portfolioUrl, reviewed.contact.portfolioUrl),
       behanceUrl: fillStr(existing.contact.behanceUrl ?? '', reviewed.contact.behanceUrl ?? ''),
-      otherLinks: [
-        ...(existing.contact.otherLinks ?? []),
-        ...(reviewed.contact.otherLinks ?? []).filter(
-          (l) =>
-            !(existing.contact.otherLinks ?? []).some(
-              (ex) => ex.url.trim().toLowerCase() === l.url.trim().toLowerCase(),
-            ),
-        ),
-      ],
-      professionalLinks: [
-        ...(existing.contact.professionalLinks ?? []),
-        ...(reviewed.contact.professionalLinks ?? []).filter(
-          (l) =>
-            !(existing.contact.professionalLinks ?? []).some(
-              (ex) => ex.url.trim().toLowerCase() === l.url.trim().toLowerCase(),
-            ),
-        ),
-      ].map((l, idx) => ({ ...l, order: idx })),
+      otherLinks: (() => {
+        const existingList = existing.contact.otherLinks ?? [];
+        const seen = new Set(existingList.map((l) => canonicalizeLinkDestination(l.url)));
+        return [
+          ...existingList,
+          ...(reviewed.contact.otherLinks ?? []).filter((l) => {
+            const c = canonicalizeLinkDestination(l.url);
+            if (!c || seen.has(c)) return false;
+            seen.add(c);
+            return true;
+          }),
+        ];
+      })(),
+      professionalLinks: (() => {
+        const existingList = existing.contact.professionalLinks ?? [];
+        const seen = new Set<string>(
+          [
+            existing.contact.linkedinUrl,
+            existing.contact.githubUrl,
+            existing.contact.portfolioUrl,
+            existing.contact.behanceUrl ?? '',
+            ...existingList.map((l) => l.url),
+          ]
+            .map((u) => canonicalizeLinkDestination(u))
+            .filter(Boolean),
+        );
+        return [
+          ...existingList,
+          ...(reviewed.contact.professionalLinks ?? []).filter((l) => {
+            const c = canonicalizeLinkDestination(l.url);
+            if (!c || seen.has(c)) return false;
+            seen.add(c);
+            return true;
+          }),
+        ].map((l, idx) => ({ ...l, order: idx }));
+      })(),
     },
     objective: existing.objective.text.trim()
       ? existing.objective
@@ -184,15 +211,19 @@ export function applyImportedDraft(
     experience: [...existing.experience, ...newExp],
     projects: [...existing.projects, ...newProj],
     publications: [...(existing.publications ?? []), ...newPubs],
-    publicationLinks: [
-      ...(existing.publicationLinks ?? []),
-      ...(reviewed.publicationLinks ?? []).filter(
-        (l) =>
-          !(existing.publicationLinks ?? []).some(
-            (ex) => ex.url.trim().toLowerCase() === l.url.trim().toLowerCase(),
-          ),
-      ),
-    ].map((l, idx) => ({ ...l, order: idx })),
+    publicationLinks: (() => {
+      const existingList = existing.publicationLinks ?? [];
+      const seen = new Set(existingList.map((l) => canonicalizeLinkDestination(l.url)));
+      return [
+        ...existingList,
+        ...(reviewed.publicationLinks ?? []).filter((l) => {
+          const c = canonicalizeLinkDestination(l.url);
+          if (!c || seen.has(c)) return false;
+          seen.add(c);
+          return true;
+        }),
+      ].map((l, idx) => ({ ...l, order: idx }));
+    })(),
     noCertificatesYet: newCert.length > 0 ? false : existing.noCertificatesYet,
     certificates: [...existing.certificates, ...newCert],
     skills: {

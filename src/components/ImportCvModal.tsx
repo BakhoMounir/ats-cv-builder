@@ -218,6 +218,7 @@ export function ImportCvModal({
       skills: {
         technical: deduplicateSkills(parsedFlat),
         categories: parsedCategories,
+        personal: reviewedDraft.skills.personal ?? [],
       },
     };
 
@@ -397,6 +398,16 @@ export function ImportCvModal({
                       onChange={() => {
                         setMergeMode('fill');
                         setConfirmReplace(false);
+                        if (reviewedDraft) {
+                          const dupes = findDuplicateEntryIds(existingDraft, reviewedDraft);
+                          setIncludedIds(
+                            new Set(
+                              collectAllProposedEntryIds(reviewedDraft).filter(
+                                (id) => !dupes.has(id),
+                              ),
+                            ),
+                          );
+                        }
                       }}
                     />
                     <span>
@@ -409,7 +420,13 @@ export function ImportCvModal({
                       type="radio"
                       name="import-merge-mode"
                       checked={mergeMode === 'replace'}
-                      onChange={() => setMergeMode('replace')}
+                      onChange={() => {
+                        setMergeMode('replace');
+                        if (reviewedDraft) {
+                          // Replace mode starts from the complete imported document with every valid entry included
+                          setIncludedIds(new Set(collectAllProposedEntryIds(reviewedDraft)));
+                        }
+                      }}
                     />
                     <span>
                       <strong>Replace current draft</strong> — Overwrite your current builder form

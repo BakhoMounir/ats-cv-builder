@@ -1355,10 +1355,11 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     const date = yearMatch ? yearMatch[1] : '';
 
     // Pattern: "Authors. Title. Venue, 2026, pp. 158–162."
-    // Look for "et al." or initialed author prefix before first sentence period
-    const authorMatch = clean.match(
-      /^([A-Z][A-Za-z.\s,'’-]{2,80}?(?:et\s+al\.|[A-Z]\.\s+[A-Z][a-z]+)\.?)\s+(.+)$/,
-    );
+    // Prefer matching through "et al." first so multi-author citations like
+    // "M. Francies, B. Ramzy, et al. Title..." never split before "et al.".
+    const authorMatch =
+      clean.match(/^([A-Z][A-Za-z.\s,'’-]{2,120}?et\s+al\.)\s+(.+)$/) ||
+      clean.match(/^([A-Z][A-Za-z.\s,'’-]{2,100}?[A-Z]\.\s+[A-Z][a-z]+\.)\s+(.+)$/);
     if (authorMatch) {
       const authors = authorMatch[1].replace(/\.+$/, '').trim();
       const rest = authorMatch[2].trim();
@@ -1775,7 +1776,18 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   }
 
   // --- 7. Skills ---
-  const skillLines = buckets.skills.map((l) => l.text.trim()).filter(Boolean);
+  const rawSkillLines = buckets.skills.map((l) => l.text.trim()).filter(Boolean);
+  // Join wrapped continuation lines (e.g., "Technical: ..., NLP, INT8" + "\nquantization, RAG")
+  // so multi-word skills spanning a line break stay together as one skill.
+  const skillLines: string[] = [];
+  for (const line of rawSkillLines) {
+    const hasPrefix = /^[^,;—–:]{2,45}(?:\s*(?:—|–|:)\s+|\s{2,})/.test(line);
+    if (!hasPrefix && skillLines.length > 0) {
+      skillLines[skillLines.length - 1] = `${skillLines[skillLines.length - 1]} ${line}`;
+    } else {
+      skillLines.push(line);
+    }
+  }
   const rawSkills: string[] = [];
   const parsedCategories: NonNullable<CVDraft['skills']['categories']> = [];
   const parsedPersonal: NonNullable<CVDraft['skills']['personal']> = [];

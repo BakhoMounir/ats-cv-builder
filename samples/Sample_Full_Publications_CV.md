@@ -49,7 +49,7 @@ Elsewedy University of Technology (SUTech), Egypt | CGPA 4.00/4.30
 
 - [K. Mansour et al. Dynamic INT8 quantization for DistilBERT across batch sizes. ICAAD 2026, pp. 158–162. https://aclanthology.org/2026.icaad.158/.](https://aclanthology.org/2026.icaad.158/)
   On a 96-core CPU, INT8 delivered 5.04× the throughput of FP32 at batch size 1 and 0.86× at batch size 64.
-- [M. Francies, K. Mansour. et al. REGLAT for dialectal Arabic translation errors. ArabicNLP 2026, pp. 842–847. https://aclanthology.org/2026.arabicnlp.842/.](https://aclanthology.org/2026.arabicnlp.842/)
+- [M. Francies, K. Mansour et al. REGLAT for dialectal Arabic translation errors. ArabicNLP 2026, pp. 842–847. https://aclanthology.org/2026.arabicnlp.842/.](https://aclanthology.org/2026.arabicnlp.842/)
   Used two model ensembles to locate and classify errors in dialectal Arabic machine translations.
 
 ## Certificates and Awards
