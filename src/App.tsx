@@ -90,7 +90,7 @@ export function App() {
   const [isCvUnlocked, setIsCvUnlocked] = useState<boolean>(() => hasSubmittedFeedbackLocally());
   const [studentsHelped, setStudentsHelped] = useState<number>(0);
   const [openMenu, setOpenMenu] = useState<null | 'export' | 'example'>(null);
-  const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'txt' | 'md'>(null);
+  const [isExporting, setIsExporting] = useState<null | 'pdf' | 'docx' | 'ats-docx' | 'txt' | 'md'>(null);
   const [isCheckingPageCount, setIsCheckingPageCount] = useState(false);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfLayoutItems, setPdfLayoutItems] = useState<PdfLayoutItem[]>([]);
@@ -383,7 +383,7 @@ export function App() {
     setFeedbackModalOpen(true);
   }, [draft, focusField, focusShortenPanel, pdfPageCount]);
 
-  const runValidatedExport = async (format: 'pdf' | 'docx' | 'txt' | 'md') => {
+  const runValidatedExport = async (format: 'pdf' | 'docx' | 'ats-docx' | 'txt' | 'md') => {
     setHasAttemptedExport(true);
     const errors = validateDraft(draft);
     if (errors.length > 0) {
@@ -432,8 +432,10 @@ export function App() {
         setStatusMessage(
           `Downloaded ${result.filename} (${result.pageCount} ${result.pageCount === 1 ? 'page' : 'pages'}).`,
         );
-      } else if (format === 'docx') {
-        const result = await exportCvAsDocx(normalizedCv);
+      } else if (format === 'docx' || format === 'ats-docx') {
+        const result = await exportCvAsDocx(normalizedCv, {
+          atsPlainDocx: format === 'ats-docx',
+        });
         setStatusTone('success');
         setStatusMessage(
           `Downloaded ${result.filename} (A4 PDF reference: ${pdfCheck.pageCount} ${pdfCheck.pageCount === 1 ? 'page' : 'pages'}).`,
@@ -632,6 +634,17 @@ export function App() {
                   className="dropdown-item"
                   onClick={() => {
                     setOpenMenu(null);
+                    void runValidatedExport('ats-docx');
+                  }}
+                >
+                  Export ATS Word (.docx)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpenMenu(null);
                     void runValidatedExport('txt');
                   }}
                 >
@@ -800,7 +813,11 @@ export function App() {
               </label>
               <select
                 id="cv-font-size"
-                value={String(draft.typography?.bodyFontSizePt ?? 11)}
+                value={String(
+                  cvMode === 'cads' && (draft.typography?.bodyFontSizePt ?? 11) < 10.5
+                    ? 10.5
+                    : (draft.typography?.bodyFontSizePt ?? 11),
+                )}
                 onChange={(e) =>
                   updateDraft((prev) => ({
                     ...prev,
@@ -811,7 +828,7 @@ export function App() {
                   }))
                 }
               >
-                <option value="10">Body: 10 pt (Compact 1-page)</option>
+                {cvMode === 'custom' && <option value="10">Body: 10 pt (Compact)</option>}
                 <option value="10.5">Body: 10.5 pt</option>
                 <option value="11">Body: 11 pt (CADS default)</option>
                 <option value="11.5">Body: 11.5 pt</option>
@@ -1060,6 +1077,9 @@ export function App() {
             onJumpToField={focusField}
             onChangeFilenameStem={(customFilenameStem) =>
               updateDraft((prev) => ({ ...prev, customFilenameStem }))
+            }
+            onChangeFilenamePreset={(filenamePreset) =>
+              updateDraft((prev) => ({ ...prev, filenamePreset }))
             }
           />
         </div>

@@ -137,7 +137,13 @@ export function BulletListEditor({
               {review && (
                 <div className={`bullet-review-strip level-${review.level}`}>
                   <div className="bullet-review-pills">
-                    <span className="bullet-review-label">Heuristic check:</span>
+                    <span className="bullet-review-label">
+                      {review.level === 'strong'
+                        ? '✓ Strong'
+                        : review.level === 'good'
+                          ? '● Good'
+                          : '○ Needs detail'}
+                    </span>
                     <span className={review.hasStrongActionVerb ? 'pill-ok' : 'pill-warn'}>
                       {review.hasStrongActionVerb ? '✓' : '○'} Action verb
                     </span>
@@ -152,13 +158,18 @@ export function BulletListEditor({
                     </span>
                   </div>
                   {review.suggestions.length > 0 && (
-                    <ul className="advisory-list" aria-label="Heuristic bullet suggestions">
-                      {review.suggestions.slice(0, 2).map((s, sIdx) => (
-                        <li key={sIdx} className="advisory-item">
-                          {s}
-                        </li>
-                      ))}
-                    </ul>
+                    <details className="bullet-suggestions-details">
+                      <summary>
+                        Guidance ({review.suggestions.length})
+                      </summary>
+                      <ul className="advisory-list" aria-label="Heuristic bullet suggestions">
+                        {review.suggestions.slice(0, 2).map((s, sIdx) => (
+                          <li key={sIdx} className="advisory-item">
+                            {s}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
                   )}
                 </div>
               )}

@@ -243,11 +243,11 @@ describe('ATS-Friendly Multi-Link Management System', () => {
   const fonts = loadLocalFonts();
 
   it('formats all 5 link display modes, detects platforms, and blocks unsafe URL schemes', () => {
-    expect(formatShortVisibleUrl('https://www.linkedin.com/in/bakhommounir/')).toBe(
-      'linkedin.com/in/bakhommounir',
+    expect(formatShortVisibleUrl('https://www.linkedin.com/in/youssef-mansour/')).toBe(
+      'linkedin.com/in/youssef-mansour',
     );
-    expect(formatShortVisibleUrl('https://github.com/BakhoMounir')).toBe('github.com/BakhoMounir');
-    expect(formatShortVisibleUrl('https://www.bakhomramzy.com/')).toBe('bakhomramzy.com');
+    expect(formatShortVisibleUrl('https://github.com/youssefmansour')).toBe('github.com/youssefmansour');
+    expect(formatShortVisibleUrl('https://www.youssefmansour.dev/')).toBe('youssefmansour.dev');
     expect(formatShortVisibleUrl('https://example.org/paper.pdf?v=2#page=4')).toBe(
       'example.org/paper.pdf?v=2#page=4',
     );
@@ -268,12 +268,12 @@ describe('ATS-Friendly Multi-Link Management System', () => {
     expect(isUnsafeUrlScheme('file:///etc/passwd')).toBe(true);
     expect(isUnsafeUrlScheme('vbscript:msgbox(1)')).toBe(true);
     expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
-    expect(isSafeHttpUrl('https://github.com/BakhoMounir')).toBe(true);
+    expect(isSafeHttpUrl('https://github.com/youssefmansour')).toBe(true);
 
     expect(
       formatLinkDisplayText({
         type: 'GitHub',
-        url: 'https://github.com/BakhoMounir',
+        url: 'https://github.com/youssefmansour',
         label: 'Source Code',
         displayMode: 'custom-label',
       }),
@@ -282,11 +282,11 @@ describe('ATS-Friendly Multi-Link Management System', () => {
     expect(
       formatLinkForPlainText({
         label: 'GitHub',
-        text: 'github.com/BakhoMounir',
-        url: 'https://github.com/BakhoMounir',
+        text: 'github.com/youssefmansour',
+        url: 'https://github.com/youssefmansour',
         displayMode: 'short-url',
       }),
-    ).toBe('github.com/BakhoMounir');
+    ).toBe('github.com/youssefmansour');
 
     expect(
       formatLinkForPlainText({

@@ -1,3 +1,51 @@
+@font-face {
+  font-family: 'Liberation Sans';
+  src: url('../assets/fonts/LiberationSans-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Liberation Sans';
+  src: url('../assets/fonts/LiberationSans-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Liberation Sans';
+  src: url('../assets/fonts/LiberationSans-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Carlito';
+  src: url('../assets/fonts/Carlito-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Carlito';
+  src: url('../assets/fonts/Carlito-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Carlito';
+  src: url('../assets/fonts/Carlito-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 .preview-pane-inner {
   display: flex;
   flex-direction: column;
@@ -350,24 +398,72 @@
   overflow: auto;
 }
 
-/* CADS Student Mode: crisp black-on-white ATS sheet with ~20mm visual padding */
+/* CADS Student Mode: crisp A4 CADS template with Navy #1F3A5F accent and centered header */
 .cv-sheet-cads {
-  padding: 36px 42px;
-  color: #111111;
+  padding: 36px 46px;
+  color: #000000;
   background: #ffffff;
 }
 
-.cv-sheet-cads .cv-name,
-.cv-sheet-cads .cv-role,
-.cv-sheet-cads .cv-section-heading,
-.cv-sheet-cads .cv-entry-left strong,
-.cv-sheet-cads .cv-links-line a,
-.cv-sheet-cads .cv-detail-line a {
+.cv-sheet-cads .cv-header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.cv-sheet-cads .cv-name {
+  text-transform: uppercase;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  color: #1f3a5f;
+}
+
+.cv-sheet-cads .cv-role {
+  margin: 3px 0 4px;
+  font-size: 15px;
+  font-weight: 700;
   color: #000000;
 }
 
+.cv-sheet-cads .cv-contact-line {
+  margin: 2px 0;
+  font-size: 13px;
+  color: #000000;
+}
+
+.cv-sheet-cads .cv-section {
+  margin-top: 10px;
+}
+
+.cv-sheet-cads .cv-section-heading {
+  display: block;
+  margin: 0 0 6px;
+  padding-bottom: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #1f3a5f;
+  border-bottom: 1px solid #1f3a5f;
+}
+
 .cv-sheet-cads .cv-section-heading::after {
-  background-color: #444444;
+  display: none;
+}
+
+.cv-sheet-cads .cv-entry {
+  margin-bottom: 6px;
+}
+
+.cv-sheet-cads .cv-entry-left strong {
+  color: #000000;
+}
+
+.cv-sheet-cads .cv-links-line a,
+.cv-sheet-cads .cv-detail-line a,
+.cv-sheet-cads .cv-bullet-list a,
+.cv-sheet-cads .cv-entry-left a {
+  color: #1f3a5f;
 }
 
 .cv-sheet-cads .cv-bullet-list li::marker {
@@ -375,5 +471,12 @@
 }
 
 .cv-sheet-cads .cv-entry-date {
-  color: #333333;
+  color: #000000;
+  font-size: inherit;
+}
+
+.cv-sheet-cads .cv-body-text,
+.cv-sheet-cads .cv-detail-line,
+.cv-sheet-cads .cv-bullet-list li {
+  text-align: left;
 }

@@ -1,30 +1,29 @@
-Karim Nabil
+KARIM NABIL
 Junior Electrical Engineer
-10th of Ramadan City, Egypt | karim.nabil@example.com | +20 12 0000 0000
-LinkedIn: https://www.linkedin.com/in/karim-nabil-demo
+10th of Ramadan City, Egypt | +20 12 0000 0000 | karim.nabil@example.com
+linkedin.com/in/karim-nabil-demo
 
 PROFILE
 Final-year Electrical Engineering student at Elsewedy University of Technology seeking a junior electrical and automation engineering role. Skilled in Siemens PLC programming and MATLAB/Simulink. Carried out preventive checks on 12 production machines during summer industrial training, reducing repeat line faults.
 
 EDUCATION
-Bachelor of Technology (BTech) in Electrical Engineering — Elsewedy University of Technology (SUTECH) | Expected Jun 2027
-CGPA 3.65/4.30
-Relevant Coursework: Power Systems, Industrial Automation & PLC, Electrical Machines, Control Systems, Power Electronics
-Activities: IEEE SUTech Student Branch — Power & Energy Society
+Bachelor of Technology (BTech) in Electrical Engineering | Expected Jun 2027
+Elsewedy University of Technology (SUTECH) | CGPA 3.65/4.30
+- Coursework: Power Systems, Industrial Automation & PLC, Electrical Machines, Control Systems, Power Electronics
+- Activities: IEEE SUTech Student Branch — Power & Energy Society
 
 EXPERIENCE
-Electrical Maintenance Trainee — Elsewedy Cables Industrial Complex (Demo), 10th of Ramadan City, Egypt | Jul 2026 – Aug 2026
+Electrical Maintenance Trainee | Jul 2026 – Aug 2026
+Elsewedy Cables Industrial Complex (Demo), 10th of Ramadan City, Egypt
 - Carried out preventive checks on 12 production machines using the plant maintenance log, cutting repeat faults on the line.
 - Tested three-phase motor control panels with a digital multimeter and oscilloscope during scheduled shutdowns.
 
 PROJECTS
-Automated Conveyor Sorting Cell (Graduation project) | In progress
-Technologies: Siemens S7-1200 PLC, TIA Portal, Inductive Sensors
+Automated Conveyor Sorting Cell | Siemens S7-1200 PLC, TIA Portal, Inductive Sensors | Graduation project, ongoing
 - Programmed ladder logic in TIA Portal for a three-station conveyor prototype, separating metallic and non-metallic parts during lab testing.
 
 CERTIFICATES AND AWARDS
-Industrial Automation & PLC Fundamentals (Training diploma) — Information Technology Institute (ITI) | Aug 2025
-60 training hours (demo)
+- Industrial Automation & PLC Fundamentals, Information Technology Institute (ITI) | 60 training hours (demo), Aug 2025
 
 SKILLS
 Technical: Siemens PLC (TIA Portal), SCADA fundamentals, ladder logic, PID control, MATLAB, Simulink, AutoCAD Electrical, oscilloscope diagnostics

@@ -1,10 +1,12 @@
 import { MONTHS } from './constants';
+import { clampCadsBodySize } from './layoutTokens';
 import {
   formatLinkDisplayText,
   formatShortVisibleUrl,
   isSafeHttpUrl,
   normalizeLinkList,
 } from './links';
+import { normalizeSafePunctuationSpacing } from './proofread';
 import {
   CADS_SECTION_ORDER,
   DEFAULT_SECTION_ORDER,
@@ -140,6 +142,7 @@ export function formatCertificateBulletLine(cert: {
 export function formatPublicationCitation(pub: {
   authors: string;
   title: string;
+  displayTitle?: string;
   venue: string;
   date: string;
 }): string {
@@ -147,8 +150,9 @@ export function formatPublicationCitation(pub: {
   if (pub.authors) {
     parts.push(pub.authors.endsWith('.') ? pub.authors : `${pub.authors}.`);
   }
-  if (pub.title) {
-    parts.push(pub.title.endsWith('.') ? pub.title : `${pub.title}.`);
+  const titleText = (pub.displayTitle || pub.title || '').trim();
+  if (titleText) {
+    parts.push(titleText.endsWith('.') ? titleText : `${titleText}.`);
   }
   const venueDate = [pub.venue, pub.date && !pub.venue.includes(pub.date) ? pub.date : '']
     .filter(Boolean)
@@ -159,11 +163,56 @@ export function formatPublicationCitation(pub: {
   return parts.join(' ').trim();
 }
 
+export interface AuthorTextSegment {
+  text: string;
+  bold: boolean;
+}
+
+/**
+ * Splits a publication authors string so the candidate's own name (e.g. "B. Ramzy" or "Ramzy")
+ * can be selectively bolded across Preview, PDF, and Word exports without modifying authorship.
+ */
+export function splitAuthorsWithCandidateBold(
+  authors: string,
+  candidateFullName: string,
+): AuthorTextSegment[] {
+  const cleanAuthors = authors.trim();
+  if (!cleanAuthors) return [];
+  const nameTokens = candidateFullName
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  if (nameTokens.length === 0) return [{ text: cleanAuthors, bold: false }];
+
+  const first = nameTokens[0];
+  const last = nameTokens[nameTokens.length - 1];
+  const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const candidates: string[] = [];
+  if (first && last && first !== last) {
+    candidates.push(`${escapeRe(first)}\\s+${escapeRe(last)}`);
+    candidates.push(`${escapeRe(first[0])}\\.\\s*${escapeRe(last)}`);
+    candidates.push(`${escapeRe(last)},\\s*${escapeRe(first[0])}\\.`);
+    candidates.push(`${escapeRe(last)},\\s*${escapeRe(first)}`);
+  }
+  if (last) {
+    candidates.push(`\\b${escapeRe(last)}\\b`);
+  }
+
+  const pattern = new RegExp(`(${candidates.join('|')})`, 'gi');
+  const parts = cleanAuthors.split(pattern).filter((p) => p.length > 0);
+  if (parts.length <= 1) return [{ text: cleanAuthors, bold: false }];
+
+  return parts.map((part) => {
+    const isMatch = new RegExp(`^(?:${candidates.join('|')})$`, 'i').test(part);
+    return { text: part, bold: isMatch };
+  });
+}
+
 export function deduplicateSkills(skills: ReadonlyArray<string>): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of skills) {
-    const trimmed = sanitizeRenderableText(raw);
+    const trimmed = normalizeSafePunctuationSpacing(sanitizeRenderableText(raw));
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
     if (seen.has(key)) continue;
@@ -193,8 +242,9 @@ export function normalizeUrlText(raw: string): string {
 
 export function normalizeCV(draft: CVDraft): NormalizedCV {
   const cvMode: CVMode = draft.cvMode ?? 'cads';
+  const rawFontSize = draft.typography?.bodyFontSizePt ?? 11;
   const typography = {
-    bodyFontSizePt: draft.typography?.bodyFontSizePt ?? 11,
+    bodyFontSizePt: cvMode === 'cads' ? clampCadsBodySize(rawFontSize) : rawFontSize,
     fontFamily: draft.typography?.fontFamily ?? 'Arial',
   } as const;
   const fullName = sanitizeRenderableText(draft.contact.fullName);
@@ -312,14 +362,39 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
         )
       : rawEducation;
 
-  const education = sortedEducation.map((e) => {
-    const baseDate = formatMonthYear(e.graduationMonth, e.graduationYear);
-    const dateLabel = baseDate
-      ? e.isExpectedGraduation
-        ? `Expected ${baseDate}`
-        : baseDate
-      : '';
+  const education = sortedEducation.map((e, eduIdx) => {
+    const hasStart = Boolean((e.startYear ?? '').trim() || (e.startMonth ?? '').trim());
+    let dateLabel = '';
+    if (hasStart) {
+      const sMonth = (e.startMonth ?? '').trim();
+      const sYear = (e.startYear ?? '').trim();
+      const eMonth = e.graduationMonth.trim();
+      const eYear = e.graduationYear.trim();
+      if (sYear && eYear && sYear === eYear && isValidMonth(sMonth) && isValidMonth(eMonth)) {
+        dateLabel = `${MONTH_SHORT_MAP[sMonth]} – ${MONTH_SHORT_MAP[eMonth]} ${eYear}`;
+      } else {
+        dateLabel = formatDateRange(sMonth, sYear, eMonth, eYear, false);
+      }
+    } else {
+      const baseDate = formatMonthYear(e.graduationMonth, e.graduationYear);
+      dateLabel = baseDate
+        ? e.isExpectedGraduation
+          ? `Expected ${baseDate}`
+          : baseDate
+        : '';
+    }
     const eduLinks = normalizeLinkList(e.links, undefined, undefined, 'education');
+    let activities = sanitizeRenderableText(e.academicActivities) || null;
+    if (cvMode === 'cads' && eduIdx === 0 && draft.extracurriculars.length > 0) {
+      const mergedItems = draft.extracurriculars
+        .map((ex) => [ex.role.trim(), ex.organization.trim()].filter(Boolean).join(', '))
+        .filter((item) => item.length > 0 && !(activities ?? '').toLowerCase().includes(item.toLowerCase()));
+      if (mergedItems.length > 0) {
+        activities = [activities, ...mergedItems].filter(Boolean).join('; ');
+      }
+    }
+    const rawCoursework = sanitizeRenderableText(e.relevantCoursework);
+    const coursework = rawCoursework ? normalizeSafePunctuationSpacing(rawCoursework) : null;
     return {
       id: e.id,
       degreeName: sanitizeRenderableText(e.degreeName),
@@ -327,8 +402,8 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
       universityName: sanitizeRenderableText(e.universityName),
       dateLabel,
       gpaText: formatGpaIfEligible(e, cvMode),
-      relevantCoursework: sanitizeRenderableText(e.relevantCoursework) || null,
-      academicActivities: sanitizeRenderableText(e.academicActivities) || null,
+      relevantCoursework: coursework,
+      academicActivities: activities,
       titleLinkUrl: eduLinks.titleLinkUrl,
       links: eduLinks.links,
       linkLayout: e.linkLayout ?? 'auto',
@@ -389,9 +464,21 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
         .map((p) => {
           const title = sanitizeRenderableText(p.title);
           const projectType = sanitizeRenderableText(p.projectType) || null;
-          const titleLine = projectType ? `${title} (${projectType})` : title;
+          const technologies = p.technologies.trim()
+            ? normalizeSafePunctuationSpacing(sanitizeRenderableText(p.technologies))
+            : null;
+          const titleLine =
+            cvMode === 'cads'
+              ? technologies
+                ? `${title} | ${technologies}`
+                : title
+              : projectType
+                ? `${title} (${projectType})`
+                : title;
           const dateLabel = p.isInProgress
-            ? 'In progress'
+            ? projectType === 'Graduation project'
+              ? 'Graduation project, ongoing'
+              : 'In progress'
             : formatMonthYear(p.completionMonth, p.completionYear);
           const url = normalizeUrlText(p.url) || null;
           const portfolioUrl = normalizeUrlText(p.portfolioUrl ?? '') || null;
@@ -402,7 +489,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
             projectType,
             titleLine,
             dateLabel,
-            technologies: sanitizeRenderableText(p.technologies) || null,
+            technologies,
             url,
             portfolioUrl,
             bullets: cleanBullets(p.bullets),
@@ -422,10 +509,14 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     )
     .map((pub) => {
       const pubLinks = normalizeLinkList(pub.links, undefined, undefined, 'publication');
+      const fullTitle = sanitizeRenderableText(pub.title);
+      const shortTitle = sanitizeRenderableText(pub.shortTitle ?? '') || null;
       return {
         id: pub.id,
         authors: sanitizeRenderableText(pub.authors),
-        title: sanitizeRenderableText(pub.title),
+        title: fullTitle,
+        shortTitle,
+        displayTitle: shortTitle || fullTitle,
         venue: sanitizeRenderableText(pub.venue),
         date: sanitizeRenderableText(pub.date),
         description: sanitizeRenderableText(pub.description) || null,
@@ -619,6 +710,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     customSections,
     sectionOrder,
     customFilenameStem: (draft.customFilenameStem ?? '').trim(),
+    filenamePreset: draft.filenamePreset === 'programme' ? 'programme' : 'role',
   };
 }
 
@@ -658,9 +750,13 @@ export function buildCadsFilename(
     cv.contact.preferredLastName ||
     (nameTokens.length > 1 ? nameTokens[nameTokens.length - 1] : '');
   const namePart = [firstName, lastName].filter(Boolean).join('_');
-  const progPart = cv.programme ? sanitizeFilenameStem(cv.programme) : '';
-  const stem = progPart
-    ? `${sanitizeFilenameStem(namePart)}_${progPart}_CV`
+  const suffixSource =
+    cv.filenamePreset === 'programme'
+      ? cv.programme || cv.contact.targetRole
+      : cv.contact.targetRole || cv.programme;
+  const suffixPart = suffixSource ? sanitizeFilenameStem(suffixSource) : '';
+  const stem = suffixPart
+    ? `${sanitizeFilenameStem(namePart)}_${suffixPart}_CV`
     : `${sanitizeFilenameStem(namePart)}_CV`;
   return `${stem}.${ext}`;
 }

@@ -61,7 +61,7 @@ function extractPdfTextWithPdftotext(pdfBytes: Uint8Array): string {
   try {
     const pdfPath = join(dir, 'test.pdf');
     writeFileSync(pdfPath, pdfBytes);
-    return execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
+    return execFileSync('pdftotext', ['-raw', pdfPath, '-'], { encoding: 'utf8' });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -95,7 +95,7 @@ describe('PDF, Word (.docx), and Plain Text (.txt) export parity', () => {
 
     // Key achievements and claims verified across all formats
     for (const content of [txt, docxText, pdfText]) {
-      expect(content).toContain('Mohamed Ahmed');
+      expect(content).toMatch(/Mohamed Ahmed/i);
       expect(content).toContain('Junior AI Engineer');
       expect(content).toContain('GPA 3.85/4.30');
       expect(content).toContain('5.04×');

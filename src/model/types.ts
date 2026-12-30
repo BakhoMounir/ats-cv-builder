@@ -137,6 +137,8 @@ export interface EducationEntry extends LinkableEntry {
   degreeName: string;
   programme?: string;
   universityName: string;
+  startMonth?: string;
+  startYear?: string;
   graduationMonth: string;
   graduationYear: string;
   isExpectedGraduation: boolean;
@@ -181,6 +183,7 @@ export interface PublicationEntry extends LinkableEntry {
   id: string;
   authors: string;
   title: string;
+  shortTitle?: string;
   venue: string;
   date: string;
   description: string;
@@ -299,6 +302,7 @@ export interface CVDraft {
   customSections?: CustomSection[];
   sectionOrder?: string[];
   customFilenameStem?: string;
+  filenamePreset?: 'role' | 'programme';
   jobDescription?: string;
   typography?: DocumentTypography;
 }
@@ -380,6 +384,8 @@ export interface NormalizedPublication {
   id: string;
   authors: string;
   title: string;
+  shortTitle: string | null;
+  displayTitle: string;
   venue: string;
   date: string;
   description: string | null;
@@ -486,4 +492,5 @@ export interface NormalizedCV {
   customSections: NormalizedCustomSection[];
   sectionOrder: string[];
   customFilenameStem: string;
+  filenamePreset: 'role' | 'programme';
 }

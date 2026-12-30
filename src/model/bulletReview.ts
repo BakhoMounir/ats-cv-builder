@@ -23,6 +23,8 @@ const STRONG_PAST_VERBS = new Set([
   'refactored', 'validated', 'verified', 'documented', 'coordinated', 'delivered',
   'produced', 'inspected', 'diagnosed', 'troubleshot', 'machined', 'wired',
   'prototyped', 'compared', 'achieved', 'cut', 'streamlined', 'prepared', 'audited',
+  'completed', 'used', 'applied', 'generated', 'reproduced', 'engineered', 'optimized',
+  'optimised', 'launched', 'published', 'architected', 'selected', 'configured',
 ]);
 
 const STRONG_PRESENT_VERBS = new Set([
@@ -34,15 +36,38 @@ const STRONG_PRESENT_VERBS = new Set([
   'deploy', 'migrate', 'integrate', 'refactor', 'validate', 'verify', 'document',
   'coordinate', 'deliver', 'produce', 'inspect', 'diagnose', 'troubleshoot',
   'prototype', 'compare', 'achieve', 'cut', 'streamline', 'prepare', 'audit',
+  'complete', 'use', 'apply', 'generate', 'reproduce', 'engineer', 'optimize',
+  'optimise', 'launch', 'publish', 'architect',
 ]);
 
-const TOOL_OR_METHOD_RE =
-  /\b(?:using|with|via|through|in|on|by)\s+[A-Za-z0-9#+./-]{2,}|\b(?:Python|SQL|C\+\+|C#|JavaScript|TypeScript|PyTorch|TensorFlow|scikit-learn|MATLAB|Simulink|SolidWorks|AutoCAD|ANSYS|PLC|SCADA|Arduino|STM32|FPGA|Verilog|VHDL|Illustrator|Photoshop|Figma|InDesign|Blender|Revit|Excel|Power BI|Tableau|Docker|Git|Linux|PostgreSQL|FastAPI|React|Node\.js|AWS|Terraform|pytest|log|checklist|CAD|CNC|oscilloscope|multimeter|helpdesk|benchmark|regression|simulation)\b/i;
+const SPECIALIZED_TECH_RE =
+  /\b(?:Python|SQL|C\+\+|C#|Java|JavaScript|TypeScript|Rust|Go|R\b|PyTorch|TensorFlow|Keras|scikit-learn|NumPy|pandas|SciPy|Hugging\s+Face|Transformers|DistilBERT|BERT|DINOv2|ResNet|YOLO|OpenCV|LangGraph|LangChain|FastMCP|MCP|Groq|OpenAI\s+Agents\s+SDK|OpenAI|Llama|Qwen|RAG|INT8|FP32|LoRA|PostgreSQL|pgvector|MySQL|MongoDB|Redis|ChromaDB|FAISS|Pinecone|SQLite|FastAPI|Django|Flask|React|Next\.js|Node\.js|Express|Tailwind|Vite|Docker|Kubernetes|Terraform|Ansible|AWS|Azure|GCP|Git|GitHub\s+Actions|CI\/CD|Linux|Bash|Streamlit|Gradio|Power\s+BI|Tableau|Excel|Oracle\s+Simphony|Simphony|POS\s+terminals?|SAP|Salesforce|MATLAB|Simulink|SolidWorks|AutoCAD|ANSYS|PLC|SCADA|Arduino|STM32|ESP32|FPGA|Verilog|VHDL|ROS2?|Illustrator|Photoshop|Figma|InDesign|Blender|Revit|pytest|Vitest|Playwright|Jest|Selenium|Spark|Airflow|Kafka|dbt|MLflow|Weights\s*&\s*Biases|CAD|CNC|oscilloscope|multimeter|helpdesk|selective\s+routing|hybrid\s+retrieval|quantization|quantisation|handcrafted\s+features|predictive\s+models?|regression|simulation|benchmark|checklist|maintenance\s+logs?)\b/i;
 
-const OUTCOME_OR_RESULT_RE =
-  /\b(?:reducing|reduced|cutting|cut|increasing|increased|improving|improved|achieving|achieved|earning|earned|growing|grew|keeping|kept|enabling|enabled|saving|saved|preventing|prevented|eliminating|eliminated|adopted|delivered|deployed|published|selected|ranked|resulting in|so that|which\s+\w+|allowing|streamlining|maintaining\s+\d|under\s+\d|within\s+\d|out of\s+\d)\b/i;
+const METHOD_PHRASE_RE =
+  /\b(?:using|with|via|through|in|by)\s+(?:[A-Z][A-Za-z0-9#+./-]{1,}|[a-z]+(?:-[a-z0-9]+)+|(?:a|an|the)\s+[A-Za-z0-9#+./-]+\s+(?:pipeline|framework|model|algorithm|script|tool|system|workflow|library|database|terminal|sensor|circuit|dashboard|checklist|routing|retrieval))\b/;
 
-const QUANT_RE = /\b\d+(?:[.,]\d+)?(?:\s*(?:%|×|x|ms|s|min|hours?|hrs?|days?|weeks?|months?|machines?|tickets?|users?|clients?|students?|teams?|classes?|projects?|samples?|rows?|records?|k|m))?\b/i;
+const QUALITATIVE_OUTCOME_RE =
+  /\b(?:reducing|reduced|to\s+reduce|cutting|cut|increasing|increased|to\s+increase|improving|improved|to\s+improve|achieving|achieved|earning|earned|growing|grew|keeping|kept|enabling|enabled|to\s+enable|saving|saved|preventing|prevented|eliminating|eliminated|adopted|delivered|deployed|published|selected|ranked|resulting\s+in|so\s+that|allowing|streamlining|resolved\s+(?:hardware|software|system|network|production|customer|technical|recurring|integration|deployment)[\w\s]{0,24}(?:issues?|bugs?|faults?|errors?|incidents?)|generated\s+[\w\s]{0,24}(?:configurations?|plans?|reports?|dashboards?|deployments?|outputs?)|delivered\s+[\w\s]{0,24}(?:terminals?|systems?|pipelines?|applications?|models?|dashboards?|reports?)|maintained\s+[\w\s]{0,24}(?:accuracy|precision|recall|f1|rating|uptime|performance|throughput|reliability)|maintaining\s+[\w\s]{0,24}(?:accuracy|precision|recall|f1|rating|uptime|performance|throughput|reliability|\d)|passed\s+(?:all\s+)?(?:\d+\s+)?(?:unit|integration|end-to-end|regression|automated)?\s*tests?|produced\s+no\s+(?:fabricated|hallucinated|invalid|failed)|automated\s+[\w\s]{0,24}(?:workflows?|tasks?|processes?|monitoring|execution|testing|reporting)|reproduced\s+[\w\s]{0,24}(?:predictions?|results?|benchmarks?|baselines?)|completed\s+(?:\d+|two|three|four|five|six|seven|eight|nine|ten|\d+\+)\s+[\w\s]{0,24}(?:projects?|assignments?|programs?|deployments?|audits?|labs?)|while\s+(?:maintaining|training|preserving|ensuring|achieving)|versus\s+\d|out\s+of\s+\d|under\s+\d|within\s+\d|across\s+\d)\b/i;
+
+/**
+ * Strip digits that belong to years, course codes, software versions, or model/tech names
+ * so they are NOT falsely counted as measurable results.
+ */
+function stripNonResultDigits(text: string): string {
+  return text
+    // Years (1980–2039)
+    .replace(/\b(?:19[89]\d|20[0-3]\d)\b/g, ' ')
+    // Version numbers (v2, v2.0.1, Python 3.12, Node 22)
+    .replace(/\bv\d+(?:\.\d+)*\b/gi, ' ')
+    .replace(/\b(?:Python|Node(?:\.js)?|React|PostgreSQL|Ubuntu|Windows|Java|C\+\+|HTTP|TLS|ROS|YOLOv?)\s*\d+(?:\.\d+)*\b/gi, ' ')
+    // Known tech/model identifiers containing digits (DINOv2, INT8, FP32, GPT-4, Qwen3, S3, EC2, etc.)
+    .replace(/\b(?:DINOv\d+|INT\d+|FP\d+|BF\d+|GPT-?\d+(?:\.\d+)?|Qwen\d+(?:\.\d+)?|Llama-?\d+(?:\.\d+)?|STM\d+|ESP\d+|C\+\+\d+|2D|3D|4G|5G|S3|EC2|B2B|B2C|CEFR\s*[A-C]\d)\b/gi, ' ')
+    // Course codes (CS101, AI-302, EE 204)
+    .replace(/\b[A-Z]{2,5}[- ]?\d{3,4}[A-Z]?\b/g, ' ');
+}
+
+const QUANT_RESULT_RE =
+  /\b\d+(?:[.,]\d+)?\s*(?:%|×|x\b|ms\b|s\b|sec\b|min\b|hours?\b|hrs?\b|days?\b|weeks?\b|months?\b|star\b|stars?\b|cases?\b|queries\b|tests?\b|machines?\b|terminals?\b|tickets?\b|users?\b|clients?\b|students?\b|teams?\b|classes?\b|projects?\b|samples?\b|rows?\b|records?\b|disagreements?\b|f1\b|micro-f1\b|macro-f1\b|accuracy\b|hit@\d+\b|mrr@\d+\b|ndcg@\d+\b|fps\b|k\b|m\b)|\b(?:0\.\d{2,4}|\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?)\b/i;
 
 export function reviewBulletHeuristic(
   rawBullet: string,
@@ -68,7 +93,13 @@ export function reviewBulletHeuristic(
   const firstWord = (words[0] ?? '').replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '').toLowerCase();
   const isCurrent = Boolean(options?.isCurrentRole);
 
-  const isPastVerb = STRONG_PAST_VERBS.has(firstWord) || (/^[a-z]{3,}ed$/.test(firstWord) && firstWord !== 'assisted' && firstWord !== 'helped' && firstWord !== 'worked' && firstWord !== 'participated');
+  const isPastVerb =
+    STRONG_PAST_VERBS.has(firstWord) ||
+    (/^[a-z]{3,}ed$/.test(firstWord) &&
+      firstWord !== 'assisted' &&
+      firstWord !== 'helped' &&
+      firstWord !== 'worked' &&
+      firstWord !== 'participated');
   const isPresentVerb = STRONG_PRESENT_VERBS.has(firstWord);
   const hasStrongActionVerb = isPastVerb || isPresentVerb;
 
@@ -78,10 +109,12 @@ export function reviewBulletHeuristic(
   }));
 
   const hasSpecificContribution = words.length >= 6 && weakPhraseMatches.length === 0;
-  const hasToolOrMethod = TOOL_OR_METHOD_RE.test(text);
-  const hasQuantitativeEvidence = QUANT_RE.test(text);
-  const hasObservableResult = OUTCOME_OR_RESULT_RE.test(text) || hasQuantitativeEvidence;
-  const isConcise = words.length <= 32 && text.length <= 210;
+  const hasToolOrMethod = SPECIALIZED_TECH_RE.test(text) || METHOD_PHRASE_RE.test(text);
+
+  const strippedForQuant = stripNonResultDigits(text);
+  const hasQuantitativeEvidence = QUANT_RESULT_RE.test(strippedForQuant);
+  const hasObservableResult = QUALITATIVE_OUTCOME_RE.test(text) || hasQuantitativeEvidence;
+  const isConcise = words.length <= 32 && text.length <= 220;
 
   let tenseMatchesRole = true;
   if (isCurrent && isPastVerb && !isPresentVerb) {
@@ -132,7 +165,11 @@ export function reviewBulletHeuristic(
     isConcise
   ) {
     level = 'strong';
-  } else if (hasStrongActionVerb && weakPhraseMatches.length === 0 && (hasToolOrMethod || hasObservableResult)) {
+  } else if (
+    hasStrongActionVerb &&
+    weakPhraseMatches.length === 0 &&
+    (hasToolOrMethod || hasObservableResult)
+  ) {
     level = 'good';
   }
 

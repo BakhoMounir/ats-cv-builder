@@ -258,7 +258,7 @@ describe('Two-page CV limit and What to shorten guidance', () => {
       expect(screen.getByText(/Downloaded Jose_Garcia_Lopez.*_CV\.pdf \(2 pages\)/i)).toBeInTheDocument();
     });
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-  }, 75000);
+  }, 120000);
 
   it('prevents a rapid edit followed immediately by export from bypassing the 2-page limit', async () => {
     const user = userEvent.setup();

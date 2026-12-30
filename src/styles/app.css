@@ -1740,3 +1740,41 @@ textarea[aria-invalid='true'] {
     grid-template-columns: 1fr;
   }
 }
+
+.bullet-suggestions-details {
+  margin-top: 4px;
+}
+
+.bullet-suggestions-details summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.bullet-suggestions-details[open] summary {
+  margin-bottom: 4px;
+  color: var(--text-primary);
+}
+
+.optional-details {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt, transparent);
+}
+
+.optional-details summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.optional-details[open] summary {
+  margin-bottom: 8px;
+  color: var(--text-primary);
+}

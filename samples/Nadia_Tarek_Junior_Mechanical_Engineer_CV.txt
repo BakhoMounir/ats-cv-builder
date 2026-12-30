@@ -1,24 +1,24 @@
-Nadia Tarek
+NADIA TAREK
 Junior Mechanical Engineer
-Cairo, Egypt | nadia.tarek@example.com | +20 10 0000 0001
-LinkedIn: https://www.linkedin.com/in/nadia-tarek-demo | Portfolio: https://nadia-tarek-cad.example.com
+Cairo, Egypt | +20 10 0000 0001 | nadia.tarek@example.com
+linkedin.com/in/nadia-tarek-demo | nadia-tarek-cad.example.com
 
 PROFILE
 Final-year Mechanical Engineering student at Elsewedy University of Technology seeking a junior mechanical design or manufacturing role. Skilled in SolidWorks and ANSYS structural analysis. Redesigned a mounting bracket assembly for a workshop fixture, reducing material mass by 18% while meeting safety-factor targets.
 
 EDUCATION
-Bachelor of Technology (BTech) in Mechanical Engineering — Elsewedy University of Technology (SUTECH) | Expected Jun 2027
-CGPA 3.78/4.30
-Relevant Coursework: Machine Design, Thermodynamics, Fluid Mechanics, CAD/CAM Manufacturing, Materials Science
-Activities: SUTECH Formula Student Chassis Team
+Bachelor of Technology (BTech) in Mechanical Engineering | Expected Jun 2027
+Elsewedy University of Technology (SUTECH) | CGPA 3.78/4.30
+- Coursework: Machine Design, Thermodynamics, Fluid Mechanics, CAD/CAM Manufacturing, Materials Science
+- Activities: SUTECH Formula Student Chassis Team
 
 EXPERIENCE
-Manufacturing Engineering Intern — Nile Precision Metalworks (Demo), Cairo, Egypt | Jul 2026 – Aug 2026
+Manufacturing Engineering Intern | Jul 2026 – Aug 2026
+Nile Precision Metalworks (Demo), Cairo, Egypt
 - Inspected 40+ machined aluminum housings using digital calipers and tolerance checklists, documenting dimensional deviations for the QA team.
 
 PROJECTS
-Lightweight Fixture Bracket Redesign (Workshop) | Apr 2026
-Technologies: SolidWorks, ANSYS Static Structural, CNC Milling
+Lightweight Fixture Bracket Redesign | SolidWorks, ANSYS Static Structural, CNC Milling | Apr 2026
 - Modeled and simulated three aluminum bracket geometries in SolidWorks and ANSYS, cutting part mass by 18% while maintaining a safety factor above 2.0.
 
 SKILLS

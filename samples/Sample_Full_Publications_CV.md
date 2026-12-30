@@ -16,7 +16,7 @@ Final-year AI and Data Science student at Elsewedy University of Technology seek
 Elsewedy University of Technology (SUTech), Egypt | CGPA 4.00/4.30
 - Relevant Coursework: Machine Learning, Algorithms for Data Science, Data Structures, Probability and Statistics
 
-### HKUST (Guangzhou) Summer School, China | Aug 2026
+### HKUST (Guangzhou) Summer School, China | Jun – Aug 2026
 - Completed Machine Learning Systems and Theories in Data Science during a seven-week program.
 
 ## Experience
@@ -33,7 +33,7 @@ Elsewedy University of Technology (SUTech), Egypt | CGPA 4.00/4.30
 
 ## Projects
 
-### CloudPilot — AWS Deployment Planning (Graduation project) | In progress
+### CloudPilot — AWS Deployment Planning | Graduation project, ongoing
 - Used LangGraph to check code and infrastructure files before sending unresolved decisions to an LLM.
 - Cut LLM calls from 296 to 36 (87.8%) while matching the baseline micro-F1 of 0.9796 across 180 cases.
 

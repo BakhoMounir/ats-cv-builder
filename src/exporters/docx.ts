@@ -10,12 +10,15 @@ import {
   TextRun,
   convertMillimetersToTwip,
 } from 'docx';
-import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
+import { A4_HEIGHT_MM, A4_WIDTH_MM, resolveLayoutTokens } from '../model/layoutTokens';
+import {
+  formatCertificateBulletLine,
+  splitAuthorsWithCandidateBold,
+} from '../model/normalize';
 import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 
-// A4 portrait: 210mm x 297mm, CADS 20mm margins -> 170mm content width
-const PAGE_WIDTH_TWIP = convertMillimetersToTwip(210);
-const PAGE_HEIGHT_TWIP = convertMillimetersToTwip(297);
+const PAGE_WIDTH_TWIP = convertMillimetersToTwip(A4_WIDTH_MM);
+const PAGE_HEIGHT_TWIP = convertMillimetersToTwip(A4_HEIGHT_MM);
 
 interface DocxPalette {
   fontFamily: string;
@@ -24,8 +27,12 @@ interface DocxPalette {
   nameHalfPt: number;
   roleHalfPt: number;
   contactHalfPt: number;
-  marginTwip: number;
+  marginVerticalTwip: number;
+  marginHorizontalTwip: number;
   contentWidthTwip: number;
+  sectionBeforeTwip: number;
+  sectionAfterTwip: number;
+  entryGapTwip: number;
   headingInk: string;
   text: string;
   muted: string;
@@ -34,25 +41,27 @@ interface DocxPalette {
   rule: string;
 }
 
-function resolveDocxPalette(cv: NormalizedCV): DocxPalette {
-  const isCads = cv.cvMode === 'cads';
-  const bodyPt = Math.max(10, Math.min(12, cv.typography?.bodyFontSizePt ?? 11));
-  const marginMm = isCads ? 15 : 15;
+function resolveDocxPalette(cv: NormalizedCV, atsPlainDocx = false): DocxPalette {
+  const t = resolveLayoutTokens(cv.cvMode, cv.typography, { atsPlainDocx });
   return {
-    fontFamily: cv.typography?.fontFamily ?? (isCads ? 'Arial' : 'Calibri'),
-    bodyHalfPt: Math.round(bodyPt * 2),
-    headingHalfPt: Math.round((bodyPt + 1) * 2),
-    nameHalfPt: isCads ? 36 : 40,
-    roleHalfPt: Math.round((bodyPt + 0.5) * 2),
-    contactHalfPt: Math.round((bodyPt - 0.5) * 2),
-    marginTwip: convertMillimetersToTwip(marginMm),
-    contentWidthTwip: convertMillimetersToTwip(210 - marginMm * 2),
-    headingInk: isCads ? '000000' : '102433',
-    text: isCads ? '111111' : '1F2937',
-    muted: isCads ? '333333' : '526473',
-    accent: isCads ? '000000' : '0F6E66',
-    link: isCads ? '000000' : '0F6E66',
-    rule: isCads ? '444444' : 'A8C9C6',
+    fontFamily: t.fontFamily,
+    bodyHalfPt: Math.round(t.bodyPt * 2),
+    headingHalfPt: Math.round(t.sectionHeadingPt * 2),
+    nameHalfPt: Math.round(t.namePt * 2),
+    roleHalfPt: Math.round(t.rolePt * 2),
+    contactHalfPt: Math.round(t.contactPt * 2),
+    marginVerticalTwip: convertMillimetersToTwip(t.marginVerticalMm),
+    marginHorizontalTwip: convertMillimetersToTwip(t.marginHorizontalMm),
+    contentWidthTwip: convertMillimetersToTwip(A4_WIDTH_MM - t.marginHorizontalMm * 2),
+    sectionBeforeTwip: Math.round(t.sectionBeforePt * 20),
+    sectionAfterTwip: Math.round(t.sectionAfterPt * 20),
+    entryGapTwip: Math.round(t.entryGapPt * 20),
+    headingInk: t.colors.headingHex,
+    text: t.colors.bodyHex,
+    muted: t.colors.mutedHex,
+    accent: t.colors.accentHex,
+    link: t.colors.linkHex,
+    rule: t.colors.ruleHex,
   };
 }
 
@@ -60,7 +69,7 @@ function makeSectionHeading(title: string, p: DocxPalette): Paragraph {
   return new Paragraph({
     heading: HeadingLevel.HEADING_2,
     keepNext: true,
-    spacing: { before: 190, after: 85 },
+    spacing: { before: p.sectionBeforeTwip, after: p.sectionAfterTwip },
     border: {
       bottom: {
         color: p.rule,
@@ -113,7 +122,7 @@ function makeMultiLinkParagraph(
     );
   });
   return new Paragraph({
-    spacing: { before: 0, after: 35 },
+    spacing: { before: 0, after: 30 },
     children: runs,
   });
 }
@@ -126,6 +135,7 @@ function makeEntryHeader(
   titleUrl?: string,
   inlineLinks?: ReadonlyArray<NormalizedLink>,
   linkLayout: LinkLayout = 'auto',
+  isFirstInSection = false,
 ): Paragraph[] {
   const children: Array<TextRun | ExternalHyperlink> = [];
   if (titlePart) {
@@ -134,13 +144,11 @@ function makeEntryHeader(
       bold: true,
       font: p.fontFamily,
       size: p.bodyHalfPt,
-      color: titleUrl ? p.link : p.headingInk,
+      color: titleUrl ? p.link : p.text,
       ...(titleUrl ? { underline: {} } : {}),
     });
     children.push(
-      titleUrl
-        ? new ExternalHyperlink({ link: titleUrl, children: [titleRun] })
-        : titleRun,
+      titleUrl ? new ExternalHyperlink({ link: titleUrl, children: [titleRun] }) : titleRun,
     );
   }
   if (titlePart && orgPart) {
@@ -170,7 +178,8 @@ function makeEntryHeader(
     orgPart.length +
     datePart.length +
     (inlineLinks ?? []).reduce((s, l) => s + (l.text || l.label).length + 3, 0);
-  const renderInline = hasLinks && (linkLayout === 'inline' || (linkLayout === 'auto' && combinedLen <= 78));
+  const renderInline =
+    hasLinks && (linkLayout === 'inline' || (linkLayout === 'auto' && combinedLen <= 78));
 
   if (renderInline && inlineLinks) {
     for (const lnk of inlineLinks) {
@@ -204,8 +213,8 @@ function makeEntryHeader(
       new TextRun({
         text: `\t${datePart}`,
         font: p.fontFamily,
-        size: p.contactHalfPt,
-        color: p.muted,
+        size: p.bodyHalfPt,
+        color: p.text,
       }),
     );
   }
@@ -213,7 +222,7 @@ function makeEntryHeader(
   const paragraphs: Paragraph[] = [
     new Paragraph({
       keepNext: true,
-      spacing: { before: 80, after: 30 },
+      spacing: { before: isFirstInSection ? 20 : p.entryGapTwip, after: 20 },
       tabStops: [
         {
           type: TabStopType.RIGHT,
@@ -231,10 +240,53 @@ function makeEntryHeader(
   return paragraphs;
 }
 
+function makeItalicSubLine(
+  italicPart: string,
+  regularSuffix: string,
+  p: DocxPalette,
+): Paragraph {
+  const runs: TextRun[] = [];
+  if (italicPart) {
+    runs.push(
+      new TextRun({
+        text: italicPart,
+        italics: true,
+        font: p.fontFamily,
+        size: p.bodyHalfPt,
+        color: p.text,
+      }),
+    );
+  }
+  if (italicPart && regularSuffix) {
+    runs.push(
+      new TextRun({
+        text: ' | ',
+        font: p.fontFamily,
+        size: p.bodyHalfPt,
+        color: p.text,
+      }),
+    );
+  }
+  if (regularSuffix) {
+    runs.push(
+      new TextRun({
+        text: regularSuffix,
+        font: p.fontFamily,
+        size: p.bodyHalfPt,
+        color: p.text,
+      }),
+    );
+  }
+  return new Paragraph({
+    keepNext: true,
+    spacing: { before: 0, after: 25 },
+    children: runs,
+  });
+}
+
 function makeBodyParagraph(text: string, p: DocxPalette, color?: string): Paragraph {
   return new Paragraph({
-    alignment: AlignmentType.JUSTIFIED,
-    spacing: { before: 0, after: 40 },
+    spacing: { before: 0, after: 30 },
     children: [
       new TextRun({
         text,
@@ -251,10 +303,11 @@ function makeLabeledParagraph(
   value: string,
   p: DocxPalette,
   separator = ': ',
-  afterSpacing = 40,
+  afterSpacing = 30,
+  asBullet = false,
 ): Paragraph {
   return new Paragraph({
-    alignment: AlignmentType.JUSTIFIED,
+    ...(asBullet ? { bullet: { level: 0 } } : {}),
     spacing: { before: 0, after: afterSpacing },
     children: [
       new TextRun({
@@ -262,7 +315,7 @@ function makeLabeledParagraph(
         bold: true,
         font: p.fontFamily,
         size: p.bodyHalfPt,
-        color: p.headingInk,
+        color: p.text,
       }),
       new TextRun({
         text: value,
@@ -276,7 +329,7 @@ function makeLabeledParagraph(
 
 function makeLinkParagraph(label: string, url: string, p: DocxPalette): Paragraph {
   return new Paragraph({
-    spacing: { before: 0, after: 40 },
+    spacing: { before: 0, after: 30 },
     children: [
       new TextRun({
         text: `${label}: `,
@@ -309,28 +362,97 @@ function makeBulletParagraph(text: string, p: DocxPalette, url?: string): Paragr
     ...(url ? { underline: {} } : {}),
   });
   return new Paragraph({
-    alignment: AlignmentType.JUSTIFIED,
     bullet: { level: 0 },
-    spacing: { before: 0, after: 30 },
+    spacing: { before: 0, after: 25 },
     children: [url ? new ExternalHyperlink({ link: url, children: [run] }) : run],
   });
 }
 
-export function buildDocxDocument(cv: NormalizedCV): Document {
-  const p = resolveDocxPalette(cv);
+function makePublicationBulletParagraph(
+  pub: NormalizedCV['publications'][number],
+  candidateFullName: string,
+  p: DocxPalette,
+): Paragraph {
+  const children: Array<TextRun | ExternalHyperlink> = [];
+  if (pub.authors) {
+    const authText = pub.authors.endsWith('.') ? `${pub.authors} ` : `${pub.authors}. `;
+    for (const seg of splitAuthorsWithCandidateBold(authText, candidateFullName)) {
+      children.push(
+        new TextRun({
+          text: seg.text,
+          bold: seg.bold,
+          font: p.fontFamily,
+          size: p.bodyHalfPt,
+          color: p.text,
+        }),
+      );
+    }
+  }
+  const titleText = pub.displayTitle || pub.title;
+  if (titleText) {
+    const formattedTitle = titleText.endsWith('.') ? `${titleText} ` : `${titleText}. `;
+    const titleRun = new TextRun({
+      text: formattedTitle,
+      font: p.fontFamily,
+      size: p.bodyHalfPt,
+      color: pub.titleLinkUrl ? p.link : p.text,
+      ...(pub.titleLinkUrl ? { underline: {} } : {}),
+    });
+    children.push(
+      pub.titleLinkUrl
+        ? new ExternalHyperlink({ link: pub.titleLinkUrl, children: [titleRun] })
+        : titleRun,
+    );
+  }
+  const venueDate = [pub.venue, pub.date && !pub.venue.includes(pub.date) ? pub.date : '']
+    .filter(Boolean)
+    .join(', ');
+  if (venueDate) {
+    children.push(
+      new TextRun({
+        text: venueDate.endsWith('.') ? venueDate : `${venueDate}.`,
+        font: p.fontFamily,
+        size: p.bodyHalfPt,
+        color: p.text,
+      }),
+    );
+  }
+  if (pub.description) {
+    children.push(
+      new TextRun({
+        text: ` ${pub.description}`,
+        font: p.fontFamily,
+        size: p.bodyHalfPt,
+        color: p.text,
+      }),
+    );
+  }
+  return new Paragraph({
+    bullet: { level: 0 },
+    spacing: { before: 0, after: 25 },
+    children,
+  });
+}
+
+export function buildDocxDocument(
+  cv: NormalizedCV,
+  options?: { atsPlainDocx?: boolean },
+): Document {
+  const p = resolveDocxPalette(cv, Boolean(options?.atsPlainDocx));
   const isCads = cv.cvMode === 'cads';
+  const headerAlign = isCads ? AlignmentType.CENTER : AlignmentType.LEFT;
   const children: Paragraph[] = [];
 
-  // 1. Contact Header (in main document body — no header/footer or tables)
+  // 1. Contact Header (Centered in CADS mode, in main document body)
   if (cv.contact.fullName) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
-        alignment: AlignmentType.LEFT,
-        spacing: { before: 0, after: 45 },
+        alignment: headerAlign,
+        spacing: { before: 0, after: 30 },
         children: [
           new TextRun({
-            text: cv.contact.fullName,
+            text: isCads ? cv.contact.fullName.toUpperCase() : cv.contact.fullName,
             bold: true,
             font: p.fontFamily,
             size: p.nameHalfPt,
@@ -344,15 +466,15 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
   if (cv.contact.targetRole) {
     children.push(
       new Paragraph({
-        alignment: AlignmentType.LEFT,
-        spacing: { before: 0, after: 45 },
+        alignment: headerAlign,
+        spacing: { before: 0, after: 30 },
         children: [
           new TextRun({
             text: cv.contact.targetRole,
             bold: true,
             font: p.fontFamily,
             size: p.roleHalfPt,
-            color: p.accent,
+            color: isCads ? p.text : p.accent,
           }),
         ],
       }),
@@ -361,14 +483,14 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
 
   const contactDetails = [
     cv.contact.location,
-    cv.contact.email,
     cv.contact.phone,
+    cv.contact.email,
   ].filter(Boolean);
   if (contactDetails.length > 0) {
     children.push(
       new Paragraph({
-        alignment: AlignmentType.LEFT,
-        spacing: { before: 0, after: 35 },
+        alignment: headerAlign,
+        spacing: { before: 0, after: 25 },
         children: [
           new TextRun({
             text: contactDetails.join(' | '),
@@ -394,16 +516,6 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
           }),
         );
       }
-      if (!link.id) {
-        linkRuns.push(
-          new TextRun({
-            text: `${link.label}: `,
-            font: p.fontFamily,
-            size: p.contactHalfPt,
-            color: p.muted,
-          }),
-        );
-      }
       linkRuns.push(
         new ExternalHyperlink({
           link: link.url,
@@ -420,8 +532,8 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     });
     children.push(
       new Paragraph({
-        alignment: AlignmentType.LEFT,
-        spacing: { before: 0, after: 90 },
+        alignment: headerAlign,
+        spacing: { before: 0, after: 60 },
         children: linkRuns,
       }),
     );
@@ -441,7 +553,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     if (sectionKey === 'education') {
       if (cv.education.length > 0) {
         children.push(makeSectionHeading('Education', p));
-        cv.education.forEach((edu) => {
+        cv.education.forEach((edu, idx) => {
           if (edu.degreeName) {
             children.push(
               ...makeEntryHeader(
@@ -452,11 +564,11 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
                 edu.titleLinkUrl ?? undefined,
                 edu.links,
                 edu.linkLayout ?? 'auto',
+                idx === 0,
               ),
             );
-            const subLine = [edu.universityName, edu.gpaText].filter(Boolean).join(' | ');
-            if (subLine) {
-              children.push(makeBodyParagraph(subLine, p));
+            if (edu.universityName || edu.gpaText) {
+              children.push(makeItalicSubLine(edu.universityName, edu.gpaText ?? '', p));
             }
           } else {
             children.push(
@@ -468,6 +580,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
                 edu.titleLinkUrl ?? undefined,
                 edu.links,
                 edu.linkLayout ?? 'auto',
+                idx === 0,
               ),
             );
             if (edu.gpaText) {
@@ -475,10 +588,16 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
             }
           }
           if (edu.relevantCoursework) {
-            children.push(makeLabeledParagraph('Relevant Coursework', edu.relevantCoursework, p));
+            children.push(makeLabeledParagraph('Coursework', edu.relevantCoursework, p, ': ', 25, isCads));
           }
           if (edu.academicActivities) {
-            children.push(makeBulletParagraph(edu.academicActivities, p));
+            const isActivitiesLabeled =
+              isCads && !/^completed\b/i.test(edu.academicActivities) && idx === 0;
+            children.push(
+              isActivitiesLabeled
+                ? makeLabeledParagraph('Activities', edu.academicActivities, p, ': ', 25, true)
+                : makeBulletParagraph(edu.academicActivities, p),
+            );
           }
         });
       }
@@ -488,18 +607,24 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     if (sectionKey === 'experience') {
       if (cv.experience.length > 0) {
         children.push(makeSectionHeading('Experience', p));
-        cv.experience.forEach((exp) => {
+        cv.experience.forEach((exp, idx) => {
+          const inlineRemote = isCads && !exp.organization && exp.location;
+          const headerTitle = inlineRemote ? `${exp.role} | ${exp.location}` : exp.role;
           children.push(
             ...makeEntryHeader(
-              exp.role,
-              exp.organizationLine,
+              headerTitle,
+              isCads ? '' : exp.organizationLine,
               exp.dateLabel,
               p,
               exp.titleLinkUrl ?? undefined,
               exp.links,
               exp.linkLayout ?? 'auto',
+              idx === 0,
             ),
           );
+          if (isCads && !inlineRemote && exp.organizationLine) {
+            children.push(makeItalicSubLine(exp.organizationLine, '', p));
+          }
           exp.bullets.forEach((bullet) => {
             children.push(makeBulletParagraph(bullet, p));
           });
@@ -511,7 +636,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     if (sectionKey === 'projects') {
       if (cv.projects.length > 0) {
         children.push(makeSectionHeading('Projects', p));
-        cv.projects.forEach((proj) => {
+        cv.projects.forEach((proj, idx) => {
           const hasStructuredLinks = Boolean(proj.links && proj.links.length > 0);
           const effectiveTitleUrl =
             proj.titleLinkUrl || (isCads && !hasStructuredLinks ? (proj.url ?? undefined) : undefined);
@@ -524,9 +649,10 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
               effectiveTitleUrl,
               proj.links,
               proj.linkLayout ?? 'auto',
+              idx === 0,
             ),
           );
-          if (proj.technologies) {
+          if (!isCads && proj.technologies) {
             children.push(makeLabeledParagraph('Technologies', proj.technologies, p));
           }
           if (!isCads && !hasStructuredLinks && proj.url) {
@@ -550,11 +676,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
           children.push(makeMultiLinkParagraph(cv.publicationLinks, p));
         }
         cv.publications.forEach((pub) => {
-          const citation = formatPublicationCitation(pub);
-          const fullBullet = pub.description ? `${citation} ${pub.description}` : citation;
-          if (fullBullet) {
-            children.push(makeBulletParagraph(fullBullet, p, pub.titleLinkUrl ?? undefined));
-          }
+          children.push(makePublicationBulletParagraph(pub, cv.contact.fullName, p));
           if (pub.links && pub.links.length > 0) {
             children.push(makeMultiLinkParagraph(pub.links, p));
           }
@@ -602,14 +724,14 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
           cv.skills.categories.forEach((cat) => {
             const joined = cat.items.join(', ');
             if (cat.name) {
-              children.push(makeLabeledParagraph(cat.name, joined, p, '  ', 55));
+              children.push(makeLabeledParagraph(cat.name, joined, p, '  ', 45));
             } else {
               children.push(makeBodyParagraph(joined, p));
             }
           });
           if (cv.skills.technical.length > 0) {
             children.push(
-              makeLabeledParagraph('Additional', cv.skills.technical.join(', '), p, '  ', 55),
+              makeLabeledParagraph('Additional', cv.skills.technical.join(', '), p, '  ', 45),
             );
           }
         } else if (cv.skills.technical.length > 0) {
@@ -637,7 +759,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
     if (sectionKey === 'extracurriculars') {
       if (cv.extracurriculars.length > 0) {
         children.push(makeSectionHeading('Extracurricular Activities', p));
-        cv.extracurriculars.forEach((extra) => {
+        cv.extracurriculars.forEach((extra, idx) => {
           children.push(
             ...makeEntryHeader(
               extra.role,
@@ -647,6 +769,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
               extra.titleLinkUrl ?? undefined,
               extra.links,
               extra.linkLayout ?? 'auto',
+              idx === 0,
             ),
           );
           extra.bullets.forEach((bullet) => {
@@ -674,7 +797,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (custom.sectionLinks && custom.sectionLinks.length > 0) {
         children.push(makeMultiLinkParagraph(custom.sectionLinks, p));
       }
-      custom.entries.forEach((entry) => {
+      custom.entries.forEach((entry, idx) => {
         if (entry.heading || entry.subheading || entry.date) {
           children.push(
             ...makeEntryHeader(
@@ -685,6 +808,7 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
               entry.titleLinkUrl ?? undefined,
               entry.links,
               entry.linkLayout ?? 'auto',
+              idx === 0,
             ),
           );
         } else if (entry.links && entry.links.length > 0) {
@@ -721,10 +845,10 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
               height: PAGE_HEIGHT_TWIP,
             },
             margin: {
-              top: p.marginTwip,
-              right: p.marginTwip,
-              bottom: p.marginTwip,
-              left: p.marginTwip,
+              top: p.marginVerticalTwip,
+              right: p.marginHorizontalTwip,
+              bottom: p.marginVerticalTwip,
+              left: p.marginHorizontalTwip,
             },
           },
         },
@@ -734,14 +858,20 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
   });
 }
 
-export async function generateDocxBytes(cv: NormalizedCV): Promise<Uint8Array> {
-  const doc = buildDocxDocument(cv);
+export async function generateDocxBytes(
+  cv: NormalizedCV,
+  options?: { atsPlainDocx?: boolean },
+): Promise<Uint8Array> {
+  const doc = buildDocxDocument(cv, options);
   const buffer = await Packer.toArrayBuffer(doc);
   return new Uint8Array(buffer);
 }
 
-export async function generateDocxBlob(cv: NormalizedCV): Promise<Blob> {
-  const bytes = await generateDocxBytes(cv);
+export async function generateDocxBlob(
+  cv: NormalizedCV,
+  options?: { atsPlainDocx?: boolean },
+): Promise<Blob> {
+  const bytes = await generateDocxBytes(cv, options);
   return new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });

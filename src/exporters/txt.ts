@@ -13,17 +13,19 @@ function pushEntryLinksTxt(lines: string[], links: ReadonlyArray<NormalizedLink>
 export function generatePlainText(cv: NormalizedCV): string {
   const lines: string[] = [];
 
+  const isCads = cv.cvMode === 'cads';
+
   // 1. Contact header
   if (cv.contact.fullName) {
-    lines.push(cv.contact.fullName);
+    lines.push(isCads ? cv.contact.fullName.toUpperCase() : cv.contact.fullName);
   }
   if (cv.contact.targetRole) {
     lines.push(cv.contact.targetRole);
   }
   const contactDetails = [
     cv.contact.location,
-    cv.contact.email,
     cv.contact.phone,
+    cv.contact.email,
   ].filter(Boolean);
   if (contactDetails.length > 0) {
     lines.push(contactDetails.join(' | '));
@@ -36,7 +38,6 @@ export function generatePlainText(cv: NormalizedCV): string {
     );
   }
 
-  const isCads = cv.cvMode === 'cads';
   const customById = new Map(cv.customSections.map((s) => [s.id, s]));
 
   for (const sectionKey of cv.sectionOrder) {
@@ -66,11 +67,13 @@ export function generatePlainText(cv: NormalizedCV): string {
             if (edu.gpaText) lines.push(edu.gpaText);
           }
           if (edu.relevantCoursework) {
-            lines.push(`Relevant Coursework: ${edu.relevantCoursework}`);
+            lines.push(isCads ? `- Coursework: ${edu.relevantCoursework}` : `Coursework: ${edu.relevantCoursework}`);
           }
           pushEntryLinksTxt(lines, edu.links);
           if (edu.academicActivities) {
-            lines.push(`- ${edu.academicActivities}`);
+            const isActivitiesLabeled =
+              isCads && !/^completed\b/i.test(edu.academicActivities) && idx === 0;
+            lines.push(isActivitiesLabeled ? `- Activities: ${edu.academicActivities}` : `- ${edu.academicActivities}`);
           }
         });
       }
@@ -83,9 +86,19 @@ export function generatePlainText(cv: NormalizedCV): string {
         lines.push('EXPERIENCE');
         cv.experience.forEach((exp, idx) => {
           if (idx > 0) lines.push('');
-          const left = [exp.role, exp.organizationLine].filter(Boolean).join(' — ');
-          const header = [left, exp.dateLabel].filter(Boolean).join(' | ');
-          if (header) lines.push(header);
+          if (isCads) {
+            const inlineRemote = !exp.organization && exp.location;
+            const headerTitle = inlineRemote ? `${exp.role} | ${exp.location}` : exp.role;
+            const header = [headerTitle, exp.dateLabel].filter(Boolean).join(' | ');
+            if (header) lines.push(header);
+            if (!inlineRemote && exp.organizationLine) {
+              lines.push(exp.organizationLine);
+            }
+          } else {
+            const left = [exp.role, exp.organizationLine].filter(Boolean).join(' — ');
+            const header = [left, exp.dateLabel].filter(Boolean).join(' | ');
+            if (header) lines.push(header);
+          }
           pushEntryLinksTxt(lines, exp.links);
           exp.bullets.forEach((bullet) => {
             lines.push(`- ${bullet}`);
@@ -103,7 +116,7 @@ export function generatePlainText(cv: NormalizedCV): string {
           if (idx > 0) lines.push('');
           const header = [proj.titleLine, proj.dateLabel].filter(Boolean).join(' | ');
           if (header) lines.push(header);
-          if (proj.technologies) {
+          if (!isCads && proj.technologies) {
             lines.push(`Technologies: ${proj.technologies}`);
           }
           if (!isCads && proj.url && (!proj.links || proj.links.length === 0)) {

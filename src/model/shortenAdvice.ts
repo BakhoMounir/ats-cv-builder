@@ -2,6 +2,7 @@ import { MAX_CV_PAGES, type PdfLayoutItem } from '../exporters/pdf';
 import { OBJECTIVE_RECOMMENDED_MAX_WORDS } from './constants';
 import { countWords } from './guidance';
 import { formatShortVisibleUrl } from './links';
+import { findRecurringAwardGroups } from './proofread';
 import type { CVDraft, NormalizedCV } from './types';
 import { countNonEmptyBullets } from './validation';
 
@@ -170,6 +171,22 @@ export function buildShortenSuggestions(
       });
     }
   });
+
+  // 0c. Recurring awards (e.g. multiple Dean's List entries) that can be combined cleanly
+  if (!draft.noCertificatesYet) {
+    for (const grp of findRecurringAwardGroups(draft.certificates)) {
+      const savedLines = grp.entryIds.length - 1;
+      addCandidate({
+        id: `merge-award-${grp.normalizedName}`,
+        locationLabel: `Certificates and Awards → ${grp.displayName}`,
+        fieldId: 'certificate-0-name',
+        excerpt: `${grp.entryIds.length} separate entries (${grp.combinedDateLabel})`,
+        advice: `Combine the ${grp.entryIds.length} "${grp.displayName}" entries into one compact line (${grp.combinedDateLabel}) to save ~${savedLines} ${savedLines === 1 ? 'line' : 'lines'}.`,
+        onOverflowPage: false,
+        score: 86,
+      });
+    }
+  }
 
   // 1. Specific overflow bullets of entries that start on page <= targetPages and spill past targetPages
   for (const item of layoutItems) {

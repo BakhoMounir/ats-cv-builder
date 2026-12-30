@@ -10,8 +10,11 @@ import {
 } from '../model/constants';
 import { countCourseworkItems } from '../model/normalize';
 import {
+  findRecurringAwardGroups,
+  mergeRecurringAwardGroup,
+} from '../model/proofread';
+import {
   createEmptyCertificate,
-  createEmptyCustomLink,
   createEmptyCustomSectionEntry,
   createEmptyEducation,
   createEmptyExperience,
@@ -68,6 +71,80 @@ interface ContactSectionProps {
 export function ContactSection({ contact, errors, onChange }: ContactSectionProps) {
   const update = (field: keyof CVDraft['contact'], value: string) => {
     onChange({ ...contact, [field]: value });
+  };
+
+  // Build unified professional links view from structured list (or legacy fields on first edit)
+  const unifiedLinks: CVLink[] =
+    contact.professionalLinks && contact.professionalLinks.length > 0
+      ? contact.professionalLinks
+      : [
+          ...(contact.githubUrl.trim()
+            ? [
+                {
+                  id: 'prof-github',
+                  type: 'GitHub',
+                  url: contact.githubUrl,
+                  displayMode: 'short-url' as const,
+                  visible: true,
+                  order: 0,
+                },
+              ]
+            : []),
+          ...(contact.portfolioUrl.trim()
+            ? [
+                {
+                  id: 'prof-portfolio',
+                  type: 'Portfolio',
+                  url: contact.portfolioUrl,
+                  displayMode: 'short-url' as const,
+                  visible: true,
+                  order: 1,
+                },
+              ]
+            : []),
+          ...((contact.behanceUrl ?? '').trim()
+            ? [
+                {
+                  id: 'prof-behance',
+                  type: 'Behance',
+                  url: contact.behanceUrl ?? '',
+                  displayMode: 'short-url' as const,
+                  visible: true,
+                  order: 2,
+                },
+              ]
+            : []),
+          ...(contact.otherLinks ?? []).map((ol, i) => ({
+            id: ol.id || `prof-other-${i}`,
+            type: ol.label || 'Custom Link',
+            label: ol.label,
+            url: ol.url,
+            displayMode: 'short-url' as const,
+            visible: true,
+            order: 3 + i,
+          })),
+        ];
+
+  const handleProfessionalLinksChange = (nextLinks: CVLink[]) => {
+    const hasLi = nextLinks.some((l) => l.type === 'LinkedIn');
+    const mergedLinks: CVLink[] =
+      contact.linkedinUrl.trim() && !hasLi
+        ? [
+            {
+              id: 'header-linkedin',
+              type: 'LinkedIn',
+              url: contact.linkedinUrl.trim(),
+              displayMode: 'short-url',
+              visible: true,
+              order: 0,
+            },
+            ...nextLinks.map((l, i) => ({ ...l, order: i + 1 })),
+          ]
+        : nextLinks.map((l, i) => ({ ...l, order: i }));
+    onChange({
+      ...contact,
+      professionalLinks: mergedLinks,
+    });
   };
 
   return (
@@ -232,7 +309,30 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
               errors['contact-linkedinUrl'] ? 'contact-linkedinUrl-error' : undefined
             }
             placeholder="https://www.linkedin.com/in/your-handle"
-            onChange={(e) => update('linkedinUrl', e.target.value)}
+            onChange={(e) => {
+              const nextUrl = e.target.value;
+              const existing = contact.professionalLinks;
+              if (existing && existing.length > 0) {
+                const liIdx = existing.findIndex((l) => l.type === 'LinkedIn');
+                const updatedLinks =
+                  liIdx >= 0
+                    ? existing.map((l, i) => (i === liIdx ? { ...l, url: nextUrl } : l))
+                    : [
+                        {
+                          id: 'header-linkedin',
+                          type: 'LinkedIn',
+                          url: nextUrl,
+                          displayMode: 'short-url' as const,
+                          visible: true,
+                          order: 0,
+                        },
+                        ...existing.map((l, i) => ({ ...l, order: i + 1 })),
+                      ];
+                onChange({ ...contact, linkedinUrl: nextUrl, professionalLinks: updatedLinks });
+              } else {
+                update('linkedinUrl', nextUrl);
+              }
+            }}
           />
           {errors['contact-linkedinUrl'] && (
             <p id="contact-linkedinUrl-error" className="field-error" role="alert">
@@ -240,223 +340,14 @@ export function ContactSection({ contact, errors, onChange }: ContactSectionProp
             </p>
           )}
         </div>
-
-        <div className="field">
-          <label htmlFor="contact-githubUrl">GitHub profile URL (optional)</label>
-          <input
-            id="contact-githubUrl"
-            type="url"
-            value={contact.githubUrl}
-            aria-invalid={Boolean(errors['contact-githubUrl']) || undefined}
-            aria-describedby={errors['contact-githubUrl'] ? 'contact-githubUrl-error' : undefined}
-            placeholder="https://github.com/your-username"
-            onChange={(e) => update('githubUrl', e.target.value)}
-          />
-          {errors['contact-githubUrl'] && (
-            <p id="contact-githubUrl-error" className="field-error" role="alert">
-              {errors['contact-githubUrl']}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="field-grid two-col">
-        <div className="field">
-          <label htmlFor="contact-portfolioUrl">Portfolio URL (optional)</label>
-          <input
-            id="contact-portfolioUrl"
-            type="url"
-            value={contact.portfolioUrl}
-            aria-invalid={Boolean(errors['contact-portfolioUrl']) || undefined}
-            aria-describedby={
-              errors['contact-portfolioUrl'] ? 'contact-portfolioUrl-error' : undefined
-            }
-            placeholder="https://your-portfolio.example.com"
-            onChange={(e) => update('portfolioUrl', e.target.value)}
-          />
-          {errors['contact-portfolioUrl'] && (
-            <p id="contact-portfolioUrl-error" className="field-error" role="alert">
-              {errors['contact-portfolioUrl']}
-            </p>
-          )}
-        </div>
-
-        <div className="field">
-          <label htmlFor="contact-behanceUrl">Behance URL (optional — for design/media)</label>
-          <input
-            id="contact-behanceUrl"
-            type="url"
-            value={contact.behanceUrl ?? ''}
-            aria-invalid={Boolean(errors['contact-behanceUrl']) || undefined}
-            aria-describedby={
-              errors['contact-behanceUrl'] ? 'contact-behanceUrl-error' : undefined
-            }
-            placeholder="https://www.behance.net/your-username"
-            onChange={(e) => update('behanceUrl', e.target.value)}
-          />
-          {errors['contact-behanceUrl'] && (
-            <p id="contact-behanceUrl-error" className="field-error" role="alert">
-              {errors['contact-behanceUrl']}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {contact.fullName.trim().split(/\s+/).length > 2 && (
-        <div className="field-grid two-col">
-          <div className="field">
-            <label htmlFor="contact-pref-first">Preferred first name for filename (optional)</label>
-            <input
-              id="contact-pref-first"
-              type="text"
-              value={contact.preferredFirstName ?? ''}
-              placeholder={contact.fullName.trim().split(/\s+/)[0]}
-              onChange={(e) => update('preferredFirstName', e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="contact-pref-last">Preferred last name for filename (optional)</label>
-            <input
-              id="contact-pref-last"
-              type="text"
-              value={contact.preferredLastName ?? ''}
-              placeholder={contact.fullName.trim().split(/\s+/).slice(-1)[0]}
-              onChange={(e) => update('preferredLastName', e.target.value)}
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="other-links-group">
-        <div className="section-header-row">
-          <span className="field-label">Additional links (optional)</span>
-          <span className="section-optional-tag">Optional</span>
-        </div>
-        <p className="field-hint">
-          Add optional links such as Google Scholar, Kaggle, ORCID, Hugging Face, or a technical
-          blog—each with a title and HTTPS URL.
-        </p>
-
-        {(contact.otherLinks ?? []).map((link, idx) => {
-          const prefix = `contact-otherLink-${idx}`;
-          const links = contact.otherLinks ?? [];
-          return (
-            <div key={link.id} className="entry-card compact-card">
-              <div className="entry-card-header">
-                <h3>Additional link #{idx + 1}</h3>
-                <div className="row-action-buttons">
-                  <button
-                    type="button"
-                    className="btn btn-small btn-secondary"
-                    disabled={idx === 0}
-                    onClick={() =>
-                      onChange({ ...contact, otherLinks: moveItem(links, idx, -1) })
-                    }
-                  >
-                    Move Up
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-secondary"
-                    disabled={idx === links.length - 1}
-                    onClick={() =>
-                      onChange({ ...contact, otherLinks: moveItem(links, idx, 1) })
-                    }
-                  >
-                    Move Down
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-ghost-danger"
-                    onClick={() =>
-                      onChange({
-                        ...contact,
-                        otherLinks: links.filter((_, i) => i !== idx),
-                      })
-                    }
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-
-              <div className="field-grid two-col">
-                <div className="field">
-                  <label htmlFor={`${prefix}-label`}>
-                    Link title <span className="required-star" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id={`${prefix}-label`}
-                    type="text"
-                    value={link.label}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors[`${prefix}-label`]) || undefined}
-                    placeholder="e.g., Google Scholar, Kaggle, ORCID"
-                    onChange={(e) => {
-                      const next = links.map((item, i) =>
-                        i === idx ? { ...item, label: e.target.value } : item,
-                      );
-                      onChange({ ...contact, otherLinks: next });
-                    }}
-                  />
-                  {errors[`${prefix}-label`] && (
-                    <p className="field-error" role="alert">
-                      {errors[`${prefix}-label`]}
-                    </p>
-                  )}
-                </div>
-
-                <div className="field">
-                  <label htmlFor={`${prefix}-url`}>
-                    Link URL (HTTPS) <span className="required-star" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id={`${prefix}-url`}
-                    type="url"
-                    value={link.url}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors[`${prefix}-url`]) || undefined}
-                    placeholder="https://scholar.google.com/citations?user=..."
-                    onChange={(e) => {
-                      const next = links.map((item, i) =>
-                        i === idx ? { ...item, url: e.target.value } : item,
-                      );
-                      onChange({ ...contact, otherLinks: next });
-                    }}
-                  />
-                  {errors[`${prefix}-url`] && (
-                    <p className="field-error" role="alert">
-                      {errors[`${prefix}-url`]}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-
-        <div>
-          <button
-            type="button"
-            className="btn btn-small btn-secondary"
-            onClick={() =>
-              onChange({
-                ...contact,
-                otherLinks: [...(contact.otherLinks ?? []), createEmptyCustomLink()],
-              })
-            }
-          >
-            + Add Link
-          </button>
-        </div>
       </div>
 
       <LinkListEditor
-        title="Professional Links (Multi-Link Manager)"
+        title="Professional Links"
         context="header"
         fieldPrefix="header"
-        links={contact.professionalLinks ?? []}
-        onChange={(professionalLinks) => onChange({ ...contact, professionalLinks })}
+        links={unifiedLinks}
+        onChange={handleProfessionalLinksChange}
         addButtonLabel="+ Add Professional Link"
         errors={errors}
       />
@@ -1508,15 +1399,31 @@ export function PublicationsSection({
             </div>
 
             <div className="field">
-              <label htmlFor={`${prefix}-description`}>Short description / key finding (optional)</label>
-              <textarea
-                id={`${prefix}-description`}
-                rows={2}
-                value={pub.description}
-                placeholder="e.g., On a 96-core CPU, INT8 delivered 5.04× the throughput of FP32 at batch size 1."
-                onChange={(e) => updateEntry(index, { description: e.target.value })}
+              <label htmlFor={`${prefix}-shortTitle`}>
+                Shortened display title (optional — keeps original title intact)
+              </label>
+              <input
+                id={`${prefix}-shortTitle`}
+                type="text"
+                value={pub.shortTitle ?? ''}
+                placeholder="e.g., Dynamic INT8 Quantization for DistilBERT Inference (recommended for 1-page corporate CVs)"
+                onChange={(e) => updateEntry(index, { shortTitle: e.target.value })}
               />
             </div>
+
+            <details className="optional-details" open={pub.description.trim().length > 0}>
+              <summary>Optional description / key finding (collapsed by default for 1-line citations)</summary>
+              <div className="field">
+                <label htmlFor={`${prefix}-description`}>Short description / key finding (optional)</label>
+                <textarea
+                  id={`${prefix}-description`}
+                  rows={2}
+                  value={pub.description}
+                  placeholder="e.g., On a 96-core CPU, INT8 delivered 5.04× the throughput of FP32 at batch size 1."
+                  onChange={(e) => updateEntry(index, { description: e.target.value })}
+                />
+              </div>
+            </details>
 
             <LinkListEditor
               title="Publication Links"
@@ -1600,6 +1507,22 @@ export function CertificatesSection({
 
       {!noCertificatesYet && (
         <>
+          {findRecurringAwardGroups(entries).map((grp) => (
+            <div key={grp.normalizedName} className="mode-preserve-banner" role="note">
+              <span>
+                <strong>Recurring award detected:</strong> “{grp.displayName}” appears{' '}
+                {grp.entryIds.length} times ({grp.combinedDateLabel}). Combine into one compact
+                line to save vertical space?
+              </span>{' '}
+              <button
+                type="button"
+                className="btn btn-small btn-secondary"
+                onClick={() => onChange(mergeRecurringAwardGroup(entries, grp))}
+              >
+                Combine {grp.entryIds.length} entries
+              </button>
+            </div>
+          ))}
           {entries.map((cert, index) => {
             const prefix = `certificate-${index}`;
             return (

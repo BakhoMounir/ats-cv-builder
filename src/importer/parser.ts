@@ -4,6 +4,7 @@ import {
   PROJECT_TYPES,
 } from '../model/constants';
 import {
+  canonicalizeLinkDestination,
   detectPlatformFromUrl,
   getDefaultDisplayMode,
 } from '../model/links';
@@ -919,17 +920,28 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
         : null;
     const { title, org } = splitTitleAndOrg(main);
 
-    // If currentEdu has degree but no university yet and this line has no date, treat as university line
+    // If currentEdu has degree but no university yet and this line has no date, treat as university line.
+    // Also handle Summer School / Exchange title stored in universityName followed by the host university line.
     if (
       currentEdu &&
-      currentEdu.degreeName &&
-      !currentEdu.universityName &&
       !dateRaw &&
       !org &&
       !looksLikeSentenceOrBullet(text)
     ) {
-      currentEdu.universityName = text;
-      continue;
+      if (currentEdu.degreeName && !currentEdu.universityName) {
+        currentEdu.universityName = text;
+        continue;
+      }
+      if (
+        !currentEdu.degreeName &&
+        currentEdu.universityName &&
+        !currentEdu.academicActivities &&
+        /\b(?:university|institute|college|polytechnic)\b/i.test(text)
+      ) {
+        currentEdu.degreeName = currentEdu.universityName;
+        currentEdu.universityName = text;
+        continue;
+      }
     }
 
     if (!line.headingLevel && !looksLikeEducationHeader(text)) {
@@ -958,6 +970,8 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       id: createEntryId('imp-edu'),
       degreeName,
       universityName,
+      startMonth: parsedRangeDate?.startMonth ?? '',
+      startYear: parsedRangeDate?.startYear ?? '',
       graduationMonth: parsedDate?.month ?? '',
       graduationYear: parsedDate?.year ?? '',
       isExpectedGraduation: parsedDate?.isExpected ?? false,
@@ -1021,6 +1035,28 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     const { main, dateRaw } = splitTrailingDateSegment(text);
     const parsedRange = parseDateRange(dateRaw);
     const { title, org } = splitTitleAndOrg(main);
+
+    if (
+      currentExp &&
+      !currentExp.startYear &&
+      currentExp.bullets.length === 0 &&
+      parsedRange?.startYear &&
+      !org &&
+      text.length <= 90
+    ) {
+      if (main && !currentExp.location) {
+        currentExp.location = main.replace(/^,\s*/, '').trim();
+        currentExp.organization = currentExp.organization.replace(/,\s*$/, '').trim();
+        delete needsReview[`${currentExp.id}-location`];
+      }
+      currentExp.startMonth = parsedRange.startMonth;
+      currentExp.startYear = parsedRange.startYear;
+      currentExp.endMonth = parsedRange.endMonth;
+      currentExp.endYear = parsedRange.endYear;
+      currentExp.isPresent = parsedRange.isPresent;
+      delete needsReview[`${currentExp.id}-date`];
+      continue;
+    }
 
     if (
       currentExp &&
@@ -1364,7 +1400,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     if (text === '|') continue;
 
     // Section-level links before any publication entry (e.g., "[Google Scholar](...) | [ORCID](...)")
-    if (!currentPub && line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
+    if (!currentPub && !line.isBullet && line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
       for (const rl of line.richLinks) {
         const detected = detectPlatformFromUrl(rl.url, 'publication-section');
         parsedPubSectionLinks.push({
@@ -1381,10 +1417,13 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     }
 
     // Entry-level link-only line under currentPub
-    if (currentPub && line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
+    if (currentPub && !line.isBullet && line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
       const existingLinks = currentPub.links ?? [];
+      const seenCanon = new Set(existingLinks.map((l) => canonicalizeLinkDestination(l.url)));
       for (const rl of line.richLinks) {
-        if (existingLinks.some((l) => l.url.toLowerCase() === rl.url.toLowerCase())) continue;
+        const canon = canonicalizeLinkDestination(rl.url);
+        if (seenCanon.has(canon)) continue;
+        seenCanon.add(canon);
         const detected = detectPlatformFromUrl(rl.url, 'publication');
         existingLinks.push({
           id: createEntryId('imp-pub-lnk'),
@@ -1409,8 +1448,11 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
           : text;
         if (line.urls && line.urls.length > 0) {
           const existingLinks = currentPub.links ?? [];
+          const seenCanon = new Set(existingLinks.map((l) => canonicalizeLinkDestination(l.url)));
           for (const u of line.urls) {
-            if (existingLinks.some((l) => l.url.toLowerCase() === u.toLowerCase())) continue;
+            const canon = canonicalizeLinkDestination(u);
+            if (seenCanon.has(canon)) continue;
+            seenCanon.add(canon);
             const detected = detectPlatformFromUrl(u, 'publication');
             existingLinks.push({
               id: createEntryId('imp-pub-lnk'),
@@ -1429,28 +1471,35 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
       const parsedCit = parseCitationText(text);
       const pubLinks: NonNullable<PublicationEntry['links']> = [];
+      const seenPubCanon = new Set<string>();
       if (line.richLinks && line.richLinks.length > 0) {
-        line.richLinks.forEach((rl, i) => {
+        line.richLinks.forEach((rl) => {
+          const canon = canonicalizeLinkDestination(rl.url);
+          if (seenPubCanon.has(canon)) return;
+          seenPubCanon.add(canon);
           const detected = detectPlatformFromUrl(rl.url, 'publication');
           pubLinks.push({
             id: createEntryId('imp-pub-lnk'),
             type: detected,
             url: rl.url,
             label: rl.isLinkedTitle ? '' : rl.label,
-            displayMode: rl.isLinkedTitle || i === 0 ? 'linked-title' : 'platform-label',
+            displayMode: rl.isLinkedTitle || pubLinks.length === 0 ? 'linked-title' : 'platform-label',
             visible: true,
             order: pubLinks.length,
           });
         });
       } else if (line.urls && line.urls.length > 0) {
-        line.urls.forEach((u, i) => {
+        line.urls.forEach((u) => {
+          const canon = canonicalizeLinkDestination(u);
+          if (seenPubCanon.has(canon)) return;
+          seenPubCanon.add(canon);
           const detected = detectPlatformFromUrl(u, 'publication');
           pubLinks.push({
             id: createEntryId('imp-pub-lnk'),
             type: detected,
             url: u,
             label: detected,
-            displayMode: i === 0 ? 'linked-title' : 'platform-label',
+            displayMode: pubLinks.length === 0 ? 'linked-title' : 'platform-label',
             visible: true,
             order: pubLinks.length,
           });
@@ -1488,8 +1537,11 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
       }
       if (line.urls && line.urls.length > 0) {
         const existingLinks = currentPub.links ?? [];
+        const seenCanon = new Set(existingLinks.map((l) => canonicalizeLinkDestination(l.url)));
         for (const u of line.urls) {
-          if (existingLinks.some((l) => l.url.toLowerCase() === u.toLowerCase())) continue;
+          const canon = canonicalizeLinkDestination(u);
+          if (seenCanon.has(canon)) continue;
+          seenCanon.add(canon);
           const detected = detectPlatformFromUrl(u, 'publication');
           existingLinks.push({
             id: createEntryId('imp-pub-lnk'),
@@ -1543,6 +1595,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
   // --- 6. Certificates and Awards ---
   const certLines = buckets.certificates.filter((l) => l.text.trim().length > 0);
+  const certsUseBullets = certLines.some((l) => l.isBullet);
   let currentCert: CertificateEntry | null = null;
   let lastCertField: 'link' | null = null;
 
@@ -1559,6 +1612,27 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
         ? `${currentCert.credentialUrl}${text}`
         : text;
       continue;
+    }
+
+    // Wrapped continuation of a bulleted certificate line (e.g., "2nd of 42 student teams, 2026" on line 2)
+    if (certsUseBullets && !line.isBullet && !line.headingLevel && currentCert && !currentCert.year) {
+      const cleanedCont = text.replace(/^\|\s*/, '').trim();
+      const contDate = splitTrailingDateSegment(cleanedCont);
+      const parsedCont = parseSingleDate(contDate.dateRaw) || parseDateRange(contDate.dateRaw);
+      if (parsedCont) {
+        const contYear = 'year' in parsedCont ? parsedCont.year : parsedCont.endYear || parsedCont.startYear;
+        const contMonth = 'month' in parsedCont ? parsedCont.month : parsedCont.endMonth || parsedCont.startMonth;
+        if (contYear) {
+          currentCert.year = contYear;
+          if (contMonth && !currentCert.month) currentCert.month = contMonth;
+          delete needsReview[`${currentCert.id}-date`];
+        }
+        const detailPart = contDate.main.replace(/[,|—–-]+$/, '').trim();
+        if (detailPart) {
+          currentCert.detail = currentCert.detail ? `${currentCert.detail} ${detailPart}` : detailPart;
+        }
+        continue;
+      }
     }
 
     // Support compact bullet format: "Name, Organization | Detail, Dec 2026" or "Name, Organization | Dec 2026"

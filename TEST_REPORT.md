@@ -30,19 +30,19 @@ Generated and verified locally in `samples/`:
 
 | Sample File | Format | `pdfinfo` Page Count | `pdfinfo` Page Size | File Size |
 | --- | --- | --- | --- | --- |
-| `samples/Karim_Nabil_Electrical_Engineering_CV.pdf` | PDF | **1 page** | `595.28 x 841.89 pts (A4)` | 29 KB |
-| `samples/Karim_Nabil_Electrical_Engineering_CV.docx` | DOCX | — (verified OOXML, zero tables/text boxes) | A4, 20 mm margins | 12 KB |
-| `samples/Karim_Nabil_Electrical_Engineering_CV.txt` | TXT | — (UTF-8 plain text) | — | 2.0 KB |
-| `samples/Nadia_Tarek_Mechanical_Engineering_CV.pdf` | PDF | **1 page** | `595.28 x 841.89 pts (A4)` | 29 KB |
-| `samples/Nadia_Tarek_Mechanical_Engineering_CV.docx` | DOCX | — (verified OOXML, zero tables/text boxes) | A4, 20 mm margins | 11 KB |
-| `samples/Nadia_Tarek_Mechanical_Engineering_CV.txt` | TXT | — (UTF-8 plain text) | — | 1.7 KB |
-| `samples/Salma_Adel_Design_CV.pdf` | PDF | **1 page** | `595.28 x 841.89 pts (A4)` | 30 KB |
-| `samples/Salma_Adel_Design_CV.docx` | DOCX | — (verified OOXML, zero tables/text boxes) | A4, 20 mm margins | 12 KB |
-| `samples/Salma_Adel_Design_CV.txt` | TXT | — (UTF-8 plain text) | — | 1.9 KB |
+| `samples/Karim_Nabil_Junior_Electrical_Engineer_CV.pdf` | PDF | **1 page** | `595.28 x 841.89 pts (A4)` | 34 KB |
+| `samples/Karim_Nabil_Junior_Electrical_Engineer_CV.docx` | DOCX | — (verified OOXML, zero tables/text boxes) | A4, CADS layout | 11 KB |
+| `samples/Karim_Nabil_Junior_Electrical_Engineer_CV.txt` | TXT | — (UTF-8 plain text) | — | 1.8 KB |
+| `samples/Nadia_Tarek_Junior_Mechanical_Engineer_CV.pdf` | PDF | **1 page** | `595.28 x 841.89 pts (A4)` | 34 KB |
+| `samples/Nadia_Tarek_Junior_Mechanical_Engineer_CV.docx` | DOCX | — (verified OOXML, zero tables/text boxes) | A4, CADS layout | 11 KB |
+| `samples/Nadia_Tarek_Junior_Mechanical_Engineer_CV.txt` | TXT | — (UTF-8 plain text) | — | 1.5 KB |
+| `samples/Salma_Adel_Junior_Brand_UI_Designer_CV.pdf` | PDF | **1 page** | `595.28 x 841.89 pts (A4)` | 34 KB |
+| `samples/Salma_Adel_Junior_Brand_UI_Designer_CV.docx` | DOCX | — (verified OOXML, zero tables/text boxes) | A4, CADS layout | 11 KB |
+| `samples/Salma_Adel_Junior_Brand_UI_Designer_CV.txt` | TXT | — (UTF-8 plain text) | — | 1.7 KB |
 
 ---
 
-## 3. Unverified / Manual Checks Remaining
+## 3. Live Browser QA & Release Status
 
-- **Live Browser Responsive & Visual QA after this commit:** Automated jsdom UI tests passed, and the production bundle built cleanly, but live Chromium/Playwright visual inspection of the newly added CADS panels on desktop/mobile viewports was not run in this environment.
-- **Remote Deployment:** Changes have **not** been committed or pushed to GitHub (`origin/main`) pending your explicit authorization.
+- **Live Chromium / Playwright E2E QA:** Verified against the local `/ats-cv-builder/` production preview across 5 viewports (`1920×1080`, `1366×768`, `768×1024`, `390×844`, `360×800`) with `0 px` horizontal overflow, `0` console errors, `0` failed asset requests, `0` external network calls transmitting CV data, and `0` unlabeled form controls or buttons.
+- **Remote Deployment:** Changes have **not** been committed, pushed, or deployed pending explicit user approval.

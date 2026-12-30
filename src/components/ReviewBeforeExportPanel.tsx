@@ -4,6 +4,7 @@ import {
   CADS_MANUAL_CHECKLIST_ITEMS,
 } from '../model/cadsChecklist';
 import { buildCadsFilename } from '../model/normalize';
+import { runProofreadingChecks } from '../model/proofread';
 import type { CVDraft, NormalizedCV } from '../model/types';
 
 interface ReviewBeforeExportPanelProps {
@@ -12,6 +13,7 @@ interface ReviewBeforeExportPanelProps {
   pdfPageCount: number | null;
   onJumpToField: (fieldId: string) => void;
   onChangeFilenameStem: (stem: string) => void;
+  onChangeFilenamePreset?: (preset: 'role' | 'programme') => void;
 }
 
 export function ReviewBeforeExportPanel({
@@ -20,6 +22,7 @@ export function ReviewBeforeExportPanel({
   pdfPageCount,
   onJumpToField,
   onChangeFilenameStem,
+  onChangeFilenamePreset,
 }: ReviewBeforeExportPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [checkedManual, setCheckedManual] = useState<Record<string, boolean>>({});
@@ -28,9 +31,10 @@ export function ReviewBeforeExportPanel({
     () => buildAutomaticChecklist(draft, cv, pdfPageCount),
     [draft, cv, pdfPageCount],
   );
+  const proofreadIssues = useMemo(() => runProofreadingChecks(draft), [draft]);
 
   const errorCount = autoItems.filter((i) => i.status === 'error').length;
-  const warningCount = autoItems.filter((i) => i.status === 'warning').length;
+  const warningCount = autoItems.filter((i) => i.status === 'warning').length + proofreadIssues.length;
   const defaultFilenamePdf = buildCadsFilename(cv, 'pdf');
 
   const toggleManual = (id: string) => {
@@ -67,24 +71,70 @@ export function ReviewBeforeExportPanel({
 
       {expanded && (
         <div className="checklist-body">
-          <div className="field">
-            <label htmlFor="export-filename-stem">
-              Export filename (without extension — default follows{' '}
-              <code>Firstname_Lastname_Programme_CV</code>)
-            </label>
-            <input
-              id="export-filename-stem"
-              type="text"
-              value={draft.customFilenameStem ?? ''}
-              placeholder={defaultFilenamePdf.replace(/\.pdf$/i, '')}
-              onChange={(e) => onChangeFilenameStem(e.target.value)}
-            />
-            <span className="field-hint">
-              PDF: <code>{buildCadsFilename(cv, 'pdf')}</code> · Word:{' '}
-              <code>{buildCadsFilename(cv, 'docx')}</code> · Text:{' '}
-              <code>{buildCadsFilename(cv, 'txt')}</code>
-            </span>
+          <div className="field-grid two-col">
+            <div className="field">
+              <label htmlFor="export-filename-stem">
+                Export filename override (optional — auto-generated from name &amp; role)
+              </label>
+              <input
+                id="export-filename-stem"
+                type="text"
+                value={draft.customFilenameStem ?? ''}
+                placeholder={defaultFilenamePdf.replace(/\.pdf$/i, '')}
+                onChange={(e) => onChangeFilenameStem(e.target.value)}
+              />
+            </div>
+            {onChangeFilenamePreset && (
+              <div className="field">
+                <label htmlFor="export-filename-preset">Default filename convention</label>
+                <select
+                  id="export-filename-preset"
+                  value={draft.filenamePreset ?? 'role'}
+                  onChange={(e) =>
+                    onChangeFilenamePreset(e.target.value as 'role' | 'programme')
+                  }
+                >
+                  <option value="role">Name + Target Job Title (Default)</option>
+                  <option value="programme">CADS Institutional (Name + Programme)</option>
+                </select>
+              </div>
+            )}
           </div>
+          <span className="field-hint">
+            PDF: <code>{buildCadsFilename(cv, 'pdf')}</code> · Word:{' '}
+            <code>{buildCadsFilename(cv, 'docx')}</code> · Text:{' '}
+            <code>{buildCadsFilename(cv, 'txt')}</code>
+          </span>
+
+          {proofreadIssues.length > 0 && (
+            <>
+              <h3>Proofreading &amp; Consistency Checks ({proofreadIssues.length})</h3>
+              <ul className="auto-checklist-list">
+                {proofreadIssues.map((issue) => (
+                  <li key={issue.id} className="checklist-row status-warning">
+                    <div className="checklist-row-main">
+                      <span className="checklist-badge" aria-hidden="true">
+                        !
+                      </span>
+                      <div>
+                        {issue.message}
+                        {issue.suggestion && (
+                          <span className="field-hint"> Suggested: {issue.suggestion}</span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      onClick={() => onJumpToField(issue.fieldId)}
+                    >
+                      Inspect
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
 
           <h3>Automatic Checks</h3>
           <ul className="auto-checklist-list">

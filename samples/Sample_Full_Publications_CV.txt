@@ -1,6 +1,6 @@
-Karim Mansour
+KARIM MANSOUR
 AI/ML Engineer
-Cairo, Egypt | karim.mansour@example.com | +20 100 555 0199
+Cairo, Egypt | +20 100 555 0199 | karim.mansour@example.com
 linkedin.com/in/karim-mansour-ai | github.com/KarimMansourAI | karim-mansour.dev
 
 PROFILE
@@ -9,24 +9,27 @@ Final-year AI and Data Science student at Elsewedy University of Technology seek
 EDUCATION
 B.Tech. in Artificial Intelligence and Data Science | Expected Jun 2027
 Elsewedy University of Technology (SUTech), Egypt | CGPA 4.00/4.30
-Relevant Coursework: Machine Learning, Algorithms for Data Science, Data Structures, Probability and Statistics
+- Coursework: Machine Learning, Algorithms for Data Science, Data Structures, Probability and Statistics
 
-HKUST (Guangzhou) Summer School, China | Aug 2026
+HKUST (Guangzhou) Summer School, China | Jun – Aug 2026
 - Completed Machine Learning Systems and Theories in Data Science during a seven-week program.
 
 EXPERIENCE
-Freelance Data Science, AI and Automation Engineer — Self-employed, Remote | Feb 2025 – Present
+Freelance Data Science, AI and Automation Engineer | Feb 2025 – Present
+Self-employed, Remote
 - Built predictive models in Python and automated trade execution based on entry and exit signals.
 - Earned a 5-star rating across 30+ orders from 15 clients, including 6 repeat clients.
 
-Data Science Trainee — Digital Egypt Pioneers Initiative (MCIT and IBM) | Oct 2024 – May 2025
+Data Science Trainee | Oct 2024 – May 2025
+Digital Egypt Pioneers Initiative (MCIT and IBM)
 - Used Python and SQL to prepare data for classification, regression and time-series forecasting.
 
-Point-of-Sale Installation Intern — Advanced Computer Technology (ACT) | Jul 2024 – Aug 2024
+Point-of-Sale Installation Intern | Jul 2024 – Aug 2024
+Advanced Computer Technology (ACT)
 - Installed Oracle point-of-sale systems with a team and resolved hardware and software issues.
 
 PROJECTS
-CloudPilot — AWS Deployment Planning (Graduation project) | In progress
+CloudPilot — AWS Deployment Planning | Graduation project, ongoing
 - Used LangGraph to check code and infrastructure files before sending unresolved decisions to an LLM.
 - Cut LLM calls from 296 to 36 (87.8%) while matching the baseline micro-F1 of 0.9796 across 180 cases.
 

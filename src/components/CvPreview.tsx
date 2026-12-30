@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react';
 import { generatePdf, MAX_CV_PAGES, type PdfLayoutItem } from '../exporters/pdf';
 import { generatePlainText } from '../exporters/txt';
 import { extractFromPdfBytes } from '../importer/extractors';
-import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
+import {
+  formatCertificateBulletLine,
+  splitAuthorsWithCandidateBold,
+} from '../model/normalize';
 import type { ShortenSuggestion } from '../model/shortenAdvice';
 import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 import { ShortenPanel } from './ShortenPanel';
@@ -127,8 +130,8 @@ export function CvPreview({
 
   const contactDetails = [
     cv.contact.location,
-    cv.contact.email,
     cv.contact.phone,
+    cv.contact.email,
   ].filter(Boolean);
 
   const jumpProps = (fieldId: string, label: string) => ({
@@ -216,13 +219,13 @@ export function CvPreview({
             {cv.contact.location && (
               <span {...jumpProps('contact-city', 'Location')}>{cv.contact.location}</span>
             )}
-            {cv.contact.location && (cv.contact.email || cv.contact.phone) && ' | '}
-            {cv.contact.email && (
-              <span {...jumpProps('contact-email', 'Email')}>{cv.contact.email}</span>
-            )}
-            {cv.contact.email && cv.contact.phone && ' | '}
+            {cv.contact.location && (cv.contact.phone || cv.contact.email) && ' | '}
             {cv.contact.phone && (
               <span {...jumpProps('contact-phone', 'Phone')}>{cv.contact.phone}</span>
+            )}
+            {cv.contact.phone && cv.contact.email && ' | '}
+            {cv.contact.email && (
+              <span {...jumpProps('contact-email', 'Email')}>{cv.contact.email}</span>
             )}
           </p>
         )}
@@ -234,7 +237,6 @@ export function CvPreview({
                 <span key={link.id || `${link.label}-${idx}`}>
                   {idx > 0 && ' | '}
                   <span {...jumpProps(targetFieldId, link.label)}>
-                    {!link.id && <span>{link.label}: </span>}
                     <a href={link.url} tabIndex={-1}>
                       {link.text}
                     </a>
@@ -330,7 +332,7 @@ export function CvPreview({
                       <p className="cv-detail-line">
                         {edu.degreeName && edu.universityName && (
                           <span {...jumpProps(`education-${idx}-universityName`, 'University')}>
-                            {edu.universityName}
+                            <em>{edu.universityName}</em>
                           </span>
                         )}
                         {edu.degreeName && edu.universityName && edu.gpaText && ' | '}
@@ -345,17 +347,33 @@ export function CvPreview({
                 );
               })()}
               {edu.relevantCoursework && cwPage === pageNum && (
-                <p className="cv-detail-line">
-                  <span {...jumpProps(`education-${idx}-coursework`, 'Relevant Coursework')}>
-                    <strong>Relevant Coursework:</strong> {edu.relevantCoursework}
-                  </span>
-                </p>
+                isCads ? (
+                  <ul className="cv-bullet-list">
+                    <li>
+                      <span {...jumpProps(`education-${idx}-coursework`, 'Coursework')}>
+                        <strong>Coursework:</strong> {edu.relevantCoursework}
+                      </span>
+                    </li>
+                  </ul>
+                ) : (
+                  <p className="cv-detail-line">
+                    <span {...jumpProps(`education-${idx}-coursework`, 'Relevant Coursework')}>
+                      <strong>Relevant Coursework:</strong> {edu.relevantCoursework}
+                    </span>
+                  </p>
+                )
               )}
               {edu.academicActivities && actPage === pageNum && (
                 <ul className="cv-bullet-list">
                   <li>
                     <span {...jumpProps(`education-${idx}-activities`, 'Education details')}>
-                      {edu.academicActivities}
+                      {isCads && !/^completed\b/i.test(edu.academicActivities) && idx === 0 ? (
+                        <>
+                          <strong>Activities:</strong> {edu.academicActivities}
+                        </>
+                      ) : (
+                        edu.academicActivities
+                      )}
                     </span>
                   </li>
                 </ul>
@@ -401,8 +419,10 @@ export function CvPreview({
           {visibleEntries.map(({ exp, idx, showHeader, pageBullets }) => (
             <div key={exp.id} className="cv-entry">
               {showHeader && (() => {
+                const inlineRemote = isCads && !exp.organization && exp.location;
+                const headerTitle = inlineRemote ? `${exp.role} | ${exp.location}` : exp.role;
                 const expLinksInline = shouldRenderLinksInline(
-                  exp.role.length + exp.organizationLine.length,
+                  headerTitle.length + (isCads ? 0 : exp.organizationLine.length),
                   exp.dateLabel.length,
                   exp.links,
                   exp.linkLayout,
@@ -416,17 +436,24 @@ export function CvPreview({
                       <span className="cv-entry-left">
                         {exp.titleLinkUrl ? (
                           <a href={exp.titleLinkUrl} tabIndex={-1}>
-                            <strong>{exp.role}</strong>
+                            <strong>{headerTitle}</strong>
                           </a>
                         ) : (
-                          <strong>{exp.role}</strong>
+                          <strong>{headerTitle}</strong>
                         )}
-                        {exp.role && exp.organizationLine ? ' — ' : ''}
-                        <span>{exp.organizationLine}</span>
+                        {!isCads && exp.role && exp.organizationLine ? ' — ' : ''}
+                        {!isCads && <span>{exp.organizationLine}</span>}
                         {expLinksInline && renderMultiLinksInline(exp.links, `experience-${idx}`, false)}
                       </span>
                       {exp.dateLabel && <span className="cv-entry-date">{exp.dateLabel}</span>}
                     </div>
+                    {isCads && !inlineRemote && exp.organizationLine && (
+                      <p className="cv-detail-line">
+                        <span {...jumpProps(`experience-${idx}-organization`, 'Organization')}>
+                          <em>{exp.organizationLine}</em>
+                        </span>
+                      </p>
+                    )}
                     {!expLinksInline && renderMultiLinksInline(exp.links, `experience-${idx}`, true)}
                   </>
                 );
@@ -516,7 +543,7 @@ export function CvPreview({
                       {proj.dateLabel && <span className="cv-entry-date">{proj.dateLabel}</span>}
                     </div>
                     {!projLinksInline && renderMultiLinksInline(proj.links, `project-${idx}`, true)}
-                    {proj.technologies && (
+                    {!isCads && proj.technologies && (
                       <p className="cv-detail-line">
                         <span {...jumpProps(`project-${idx}-technologies`, 'Technologies')}>
                           <strong>Technologies:</strong> {proj.technologies}
@@ -590,17 +617,35 @@ export function CvPreview({
           )}
           <ul className="cv-bullet-list">
             {visible.map(({ pub, idx }) => {
-              const citation = formatPublicationCitation(pub);
+              const titleText = pub.displayTitle || pub.title;
+              const venueDate = [
+                pub.venue,
+                pub.date && !pub.venue.includes(pub.date) ? pub.date : '',
+              ]
+                .filter(Boolean)
+                .join(', ');
+              const authorSegs = pub.authors
+                ? splitAuthorsWithCandidateBold(
+                    pub.authors.endsWith('.') ? pub.authors : `${pub.authors}.`,
+                    cv.contact.fullName,
+                  )
+                : [];
               return (
                 <li key={pub.id}>
                   <span {...jumpProps(`publication-${idx}-title`, `Publication #${idx + 1}`)}>
-                    {pub.titleLinkUrl ? (
-                      <a href={pub.titleLinkUrl} tabIndex={-1}>
-                        {citation}
-                      </a>
-                    ) : (
-                      citation
+                    {authorSegs.map((seg, sIdx) =>
+                      seg.bold ? <strong key={sIdx}>{seg.text}</strong> : <span key={sIdx}>{seg.text}</span>,
                     )}
+                    {authorSegs.length > 0 && titleText ? ' ' : ''}
+                    {titleText &&
+                      (pub.titleLinkUrl ? (
+                        <a href={pub.titleLinkUrl} tabIndex={-1}>
+                          {titleText.endsWith('.') ? titleText : `${titleText}.`}
+                        </a>
+                      ) : (
+                        <span>{titleText.endsWith('.') ? titleText : `${titleText}.`}</span>
+                      ))}
+                    {venueDate ? ` ${venueDate.endsWith('.') ? venueDate : `${venueDate}.`}` : ''}
                   </span>
                   {pub.links &&
                     pub.links.length > 0 &&
@@ -1122,7 +1167,10 @@ export function CvPreview({
                 style={
                   isCads
                     ? {
-                        fontFamily: `${cv.typography.fontFamily}, 'Liberation Sans', sans-serif`,
+                        fontFamily:
+                          cv.typography.fontFamily === 'Calibri'
+                            ? `'Carlito', Calibri, sans-serif`
+                            : `'Liberation Sans', Arial, sans-serif`,
                         fontSize: `${cv.typography.bodyFontSizePt}pt`,
                       }
                     : undefined

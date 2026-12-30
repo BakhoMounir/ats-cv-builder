@@ -135,9 +135,10 @@ describe('CADS Student Toolkit compliance — 18 comprehensive scenarios', () =>
   it('11-12: preserves publications & research in Custom mode and builds CADS filename for multi-part names', () => {
     const draft = createExampleDraft('mohamed-ai');
     draft.cvMode = 'custom';
-    draft.contact.fullName = 'Bakhom Hany Mounir Ramzy';
-    draft.contact.preferredFirstName = 'Bakhom';
-    draft.contact.preferredLastName = 'Ramzy';
+    draft.contact.fullName = 'Youssef Hany Mounir Mansour';
+    draft.contact.preferredFirstName = 'Youssef';
+    draft.contact.preferredLastName = 'Mansour';
+    draft.contact.targetRole = 'AI/ML Engineer';
     draft.education[0].programme = 'AI and Data Science';
     draft.customSections = [
       {
@@ -165,9 +166,11 @@ describe('CADS Student Toolkit compliance — 18 comprehensive scenarios', () =>
       'extracurriculars',
       'languages',
     ];
-    const cv = normalizeCV(draft);
-    expect(buildCadsFilename(cv, 'pdf')).toBe('Bakhom_Ramzy_AI_and_Data_Science_CV.pdf');
-    expect(generatePlainText(cv)).toContain('PUBLICATIONS');
+    const cvRole = normalizeCV(draft);
+    expect(buildCadsFilename(cvRole, 'pdf')).toBe('Youssef_Mansour_AI_ML_Engineer_CV.pdf');
+    const cvProg = normalizeCV({ ...draft, filenamePreset: 'programme' });
+    expect(buildCadsFilename(cvProg, 'pdf')).toBe('Youssef_Mansour_AI_and_Data_Science_CV.pdf');
+    expect(generatePlainText(cvRole)).toContain('PUBLICATIONS');
   });
 
   it('13-15: measures 1-page, 2-page, and 3+-page CVs accurately and surfaces checklist states', async () => {

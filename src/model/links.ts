@@ -327,6 +327,33 @@ export function createNewCVLink(
   };
 }
 
+/**
+ * Canonicalizes a URL for deduplication within an entry:
+ * - Normalizes http/https and lowercases host
+ * - Strips leading "www."
+ * - Strips trailing slash on paths (preserving root)
+ * - Preserves meaningful query parameters and fragments (such as #page=180)
+ */
+export function canonicalizeLinkDestination(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const port = parsed.port ? `:${parsed.port}` : '';
+    const pathname = parsed.pathname.replace(/\/+$/, '') || '';
+    const search = parsed.search || '';
+    const hash = parsed.hash || '';
+    return `${host}${port}${pathname}${search}${hash}`;
+  } catch {
+    return trimmed
+      .replace(/^https?:\/\//i, '')
+      .replace(/^www\./i, '')
+      .replace(/\/+$/, '')
+      .toLowerCase();
+  }
+}
+
 export function normalizeLinkList(
   links: ReadonlyArray<CVLink> | undefined,
   legacyPrimaryUrl?: string,
@@ -342,13 +369,15 @@ export function normalizeLinkList(
 
   let titleLinkUrl: string | null = null;
   const rendered: NormalizedLink[] = [];
-  const seenUrls = new Set<string>();
+  const seenCanonical = new Set<string>();
 
   for (const item of sorted) {
     const cleanUrl = item.url.trim();
+    const canon = canonicalizeLinkDestination(cleanUrl);
+    if (seenCanonical.has(canon)) continue;
     if (item.displayMode === 'linked-title' && !titleLinkUrl) {
       titleLinkUrl = cleanUrl;
-      seenUrls.add(cleanUrl);
+      seenCanonical.add(canon);
       continue;
     }
     const effectiveMode: LinkDisplayMode =
@@ -365,31 +394,33 @@ export function normalizeLinkList(
       url: cleanUrl,
       displayMode: effectiveMode,
     });
-    seenUrls.add(cleanUrl);
+    seenCanonical.add(canon);
   }
 
   // Backward compatibility with legacy single-URL fields if not already in links[]
   const legacyPrimary = (legacyPrimaryUrl ?? '').trim();
-  if (legacyPrimary && isSafeHttpUrl(legacyPrimary) && !seenUrls.has(legacyPrimary)) {
+  const legacyPrimaryCanon = canonicalizeLinkDestination(legacyPrimary);
+  if (legacyPrimary && isSafeHttpUrl(legacyPrimary) && !seenCanonical.has(legacyPrimaryCanon)) {
     if (context === 'certificate' || context === 'publication') {
       if (!titleLinkUrl) {
         titleLinkUrl = legacyPrimary;
-        seenUrls.add(legacyPrimary);
+        seenCanonical.add(legacyPrimaryCanon);
       }
     } else if (sorted.length === 0) {
       // Preserve legacy project.url behavior cleanly
-      seenUrls.add(legacyPrimary);
+      seenCanonical.add(legacyPrimaryCanon);
     }
   }
 
   const legacySecondary = (legacySecondaryUrl ?? '').trim();
+  const legacySecondaryCanon = canonicalizeLinkDestination(legacySecondary);
   if (
     legacySecondary &&
     isSafeHttpUrl(legacySecondary) &&
-    !seenUrls.has(legacySecondary) &&
+    !seenCanonical.has(legacySecondaryCanon) &&
     sorted.length === 0
   ) {
-    seenUrls.add(legacySecondary);
+    seenCanonical.add(legacySecondaryCanon);
   }
 
   return { titleLinkUrl, links: rendered };

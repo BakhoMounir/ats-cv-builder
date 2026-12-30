@@ -487,8 +487,8 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
               if (Number.isFinite(y1) && Number.isFinite(y2)) {
                 pageLinkAnnots.push({
                   url: normUrl,
-                  yMin: Math.min(y1, y2) - 4,
-                  yMax: Math.max(y1, y2) + 4,
+                  yMin: Math.min(y1, y2),
+                  yMax: Math.max(y1, y2),
                 });
               }
             }
@@ -529,7 +529,37 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
         }
       }
 
-      for (const cluster of lineClusters) {
+      // Pre-assign each PDF link annotation to the single best-matching visual line
+      // (prevents adjacent 12pt lines from bleeding their link annotations into neighboring entries)
+      const clusterUrls: Array<Set<string>> = lineClusters.map(() => new Set<string>());
+      for (const annot of pageLinkAnnots) {
+        const annotMidY = (annot.yMin + annot.yMax) / 2;
+        let bestIdx = -1;
+        let bestDist = Infinity;
+        for (let idx = 0; idx < lineClusters.length; idx += 1) {
+          const c = lineClusters[idx];
+          const baseY = c[0]?.y ?? 0;
+          const maxH = Math.max(...c.map((it) => it.height || 10));
+          const lineBottom = baseY - 2;
+          const lineTop = baseY + maxH + 1.5;
+          // Require vertical overlap between annotation rect and line text band
+          const overlap = Math.min(annot.yMax, lineTop) - Math.max(annot.yMin, lineBottom);
+          if (overlap > 0) {
+            const lineMidY = (lineBottom + lineTop) / 2;
+            const dist = Math.abs(annotMidY - lineMidY);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestIdx = idx;
+            }
+          }
+        }
+        if (bestIdx >= 0) {
+          clusterUrls[bestIdx].add(annot.url);
+        }
+      }
+
+      for (let clusterIdx = 0; clusterIdx < lineClusters.length; clusterIdx += 1) {
+        const cluster = lineClusters[clusterIdx];
         cluster.sort((a, b) => a.x - b.x);
         if (cluster.length >= 2) {
           totalMultiItemLines += 1;
@@ -563,18 +593,10 @@ export async function extractFromPdfBytes(bytes: Uint8Array): Promise<ExtractedD
         if (!trimmed) continue;
 
         totalNonSpaceChars += trimmed.replace(/\s+/g, '').length;
-        const lineUrls = new Set<string>();
+        const lineUrls = new Set<string>(clusterUrls[clusterIdx]);
         for (const u of extractHttpsUrlsFromString(trimmed)) {
           urlSet.add(u);
           lineUrls.add(u);
-        }
-        const lineY = cluster[0]?.y;
-        if (typeof lineY === 'number') {
-          for (const annot of pageLinkAnnots) {
-            if (lineY >= annot.yMin && lineY <= annot.yMax) {
-              lineUrls.add(annot.url);
-            }
-          }
         }
 
         const isBullet = BULLET_PREFIX_RE.test(trimmed);

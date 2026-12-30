@@ -43,10 +43,14 @@ export async function exportCvAsPdf(
   return { filename, pageCount };
 }
 
-export async function exportCvAsDocx(cv: NormalizedCV): Promise<{ filename: string }> {
-  const rawBlob = await generateDocxBlob(cv);
+export async function exportCvAsDocx(
+  cv: NormalizedCV,
+  options?: { atsPlainDocx?: boolean },
+): Promise<{ filename: string }> {
+  const rawBlob = await generateDocxBlob(cv, options);
   const blob = new Blob([rawBlob], { type: MIME_TYPES.docx });
-  const filename = buildCadsFilename(cv, 'docx');
+  const base = buildCadsFilename(cv, 'docx');
+  const filename = options?.atsPlainDocx ? base.replace(/\.docx$/i, '_ATS.docx') : base;
   triggerBlobDownload(blob, filename);
   return { filename };
 }
