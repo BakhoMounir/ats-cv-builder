@@ -506,9 +506,15 @@ export function CvPreview({
               return (
                 <li key={cert.id}>
                   <span {...jumpProps(`certificate-${idx}-name`, `Certificate #${idx + 1}`)}>
-                    {bulletLine}
+                    {isCads && cert.credentialUrl ? (
+                      <a href={cert.credentialUrl} tabIndex={-1}>
+                        {bulletLine}
+                      </a>
+                    ) : (
+                      bulletLine
+                    )}
                   </span>
-                  {cert.credentialUrl && (
+                  {!isCads && cert.credentialUrl && (
                     <div className="cv-detail-line">
                       <span {...jumpProps(`certificate-${idx}-credentialUrl`, 'Credential URL')}>
                         Credential:{' '}

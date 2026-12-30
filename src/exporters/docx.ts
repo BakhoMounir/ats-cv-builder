@@ -217,19 +217,19 @@ function makeLinkParagraph(label: string, url: string, p: DocxPalette): Paragrap
   });
 }
 
-function makeBulletParagraph(text: string, p: DocxPalette): Paragraph {
+function makeBulletParagraph(text: string, p: DocxPalette, url?: string): Paragraph {
+  const run = new TextRun({
+    text,
+    font: p.fontFamily,
+    size: p.bodyHalfPt,
+    color: url ? p.link : p.text,
+    ...(url ? { underline: {} } : {}),
+  });
   return new Paragraph({
     alignment: AlignmentType.JUSTIFIED,
     bullet: { level: 0 },
     spacing: { before: 0, after: 30 },
-    children: [
-      new TextRun({
-        text,
-        font: p.fontFamily,
-        size: p.bodyHalfPt,
-        color: p.text,
-      }),
-    ],
+    children: [url ? new ExternalHyperlink({ link: url, children: [run] }) : run],
   });
 }
 
@@ -423,9 +423,11 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
         cv.certificates.forEach((cert) => {
           const bulletLine = formatCertificateBulletLine(cert);
           if (bulletLine) {
-            children.push(makeBulletParagraph(bulletLine, p));
+            children.push(
+              makeBulletParagraph(bulletLine, p, isCads ? (cert.credentialUrl ?? undefined) : undefined),
+            );
           }
-          if (cert.credentialUrl) {
+          if (!isCads && cert.credentialUrl) {
             children.push(makeLinkParagraph('Credential', cert.credentialUrl, p));
           }
         });

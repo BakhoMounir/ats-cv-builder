@@ -718,7 +718,7 @@ export async function generatePdf(
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
   };
 
-  const drawBullet = (text: string) => {
+  const drawBullet = (text: string, uri?: string) => {
     const bulletWidth = contentWidth - BULLET_INDENT;
     const lines = wrapText(text, regular, bodySize, bulletWidth);
     let startPage = currentPageNumber;
@@ -738,9 +738,16 @@ export async function generatePdf(
         bulletWidth,
         regular,
         bodySize,
-        textInk,
+        uri ? linkInk : textInk,
         idx === lines.length - 1,
       );
+      if (uri) {
+        const lineW =
+          idx === lines.length - 1
+            ? Math.min(bulletWidth, regular.widthOfTextAtSize(line, bodySize))
+            : bulletWidth;
+        addUriAnnotation(doc, page, marginX + BULLET_INDENT, y, lineW, bodySize, uri);
+      }
       y -= lineHeightBody;
     });
     return { startPage, endPage: currentPageNumber, lineCount: lines.length };
@@ -961,9 +968,9 @@ export async function generatePdf(
     drawSectionHeading('Certificates and awards');
     cv.certificates.forEach((cert, idx) => {
       const bulletLine = formatCertificateBulletLine(cert);
-      const m = drawBullet(bulletLine);
+      const m = drawBullet(bulletLine, isCads ? (cert.credentialUrl ?? undefined) : undefined);
       let totalLines = m.lineCount;
-      if (cert.credentialUrl) {
+      if (!isCads && cert.credentialUrl) {
         drawLinkLine('Credential', cert.credentialUrl, cert.credentialUrl, marginX + BULLET_INDENT);
         totalLines += 1;
       }

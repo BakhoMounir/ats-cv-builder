@@ -112,7 +112,7 @@ export function generatePlainText(cv: NormalizedCV): string {
         cv.certificates.forEach((cert) => {
           const bulletLine = formatCertificateBulletLine(cert);
           if (bulletLine) lines.push(`- ${bulletLine}`);
-          if (cert.credentialUrl) lines.push(`Credential: ${cert.credentialUrl}`);
+          if (!isCads && cert.credentialUrl) lines.push(`Credential: ${cert.credentialUrl}`);
         });
       }
       continue;
