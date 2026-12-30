@@ -37,7 +37,7 @@ interface DocxPalette {
 function resolveDocxPalette(cv: NormalizedCV): DocxPalette {
   const isCads = cv.cvMode === 'cads';
   const bodyPt = Math.max(10.5, Math.min(12, cv.typography?.bodyFontSizePt ?? 11));
-  const marginMm = isCads ? 20 : 15;
+  const marginMm = isCads ? 15 : 15;
   return {
     fontFamily: cv.typography?.fontFamily ?? (isCads ? 'Arial' : 'Calibri'),
     bodyHalfPt: Math.round(bodyPt * 2),

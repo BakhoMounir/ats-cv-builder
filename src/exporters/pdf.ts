@@ -302,21 +302,23 @@ export async function generatePdf(
   const regular = await doc.embedFont(fontsBytes.regular, { subset: true });
   const bold = await doc.embedFont(fontsBytes.bold, { subset: true });
 
-  // Resolve CADS (~17-20mm margins, 10.5–12pt body, Word-like single-spaced leading, black-on-white) vs Custom styling
+  // Resolve CADS (clean ~14mm margins, 10.5–12pt body, tight ATS single-spacing, black-on-white) vs Custom styling
   const isCads = cv.cvMode === 'cads';
-  const marginX = isCads ? 48 : MARGIN_X;
-  const marginTop = isCads ? 40 : MARGIN_TOP;
-  const marginBottom = isCads ? 40 : MARGIN_BOTTOM;
+  const marginX = isCads ? 40 : MARGIN_X;
+  const marginTop = isCads ? 34 : MARGIN_TOP;
+  const marginBottom = isCads ? 34 : MARGIN_BOTTOM;
   const contentWidth = PAGE_WIDTH - marginX * 2;
   const bodySize = isCads
     ? Math.max(10.5, Math.min(12, cv.typography?.bodyFontSizePt ?? 11))
     : BODY_SIZE;
-  const lineHeightBody = isCads ? Number((bodySize * 1.2).toFixed(2)) : LINE_HEIGHT_BODY;
-  const headingSize = isCads ? Number((bodySize + 0.5).toFixed(2)) : HEADING_SIZE;
-  const nameSize = isCads ? 17 : NAME_SIZE;
-  const roleSize = isCads ? Number((bodySize + 0.5).toFixed(2)) : ROLE_SIZE;
-  const contactSize = isCads ? Number((bodySize - 1).toFixed(2)) : CONTACT_SIZE;
-  const lineHeightContact = isCads ? Number((contactSize * 1.22).toFixed(2)) : LINE_HEIGHT_CONTACT;
+  const lineHeightBody = isCads ? Number((bodySize * 1.15).toFixed(2)) : LINE_HEIGHT_BODY;
+  const headingSize = isCads ? Number((bodySize + 0.25).toFixed(2)) : HEADING_SIZE;
+  const nameSize = isCads ? 16.5 : NAME_SIZE;
+  const roleSize = isCads ? Number((bodySize + 0.25).toFixed(2)) : ROLE_SIZE;
+  const contactSize = isCads ? Number((bodySize - 1.25).toFixed(2)) : CONTACT_SIZE;
+  const lineHeightContact = isCads ? Number((contactSize * 1.18).toFixed(2)) : LINE_HEIGHT_CONTACT;
+  const entryGap = isCads ? 2.5 : 5;
+  const sectionAfterGap = isCads ? 1 : 2;
   const headingInk = isCads ? rgb(0, 0, 0) : COLOR_HEADING_INK;
   const textInk = isCads ? rgb(0.07, 0.07, 0.07) : COLOR_TEXT;
   const mutedInk = isCads ? rgb(0.22, 0.22, 0.22) : COLOR_MUTED;
@@ -470,8 +472,8 @@ export async function generatePdf(
   };
 
   const drawSectionHeading = (title: string) => {
-    ensureSpace(46);
-    y -= 5;
+    ensureSpace(40);
+    y -= isCads ? 3.5 : 5;
     const upper = title.toUpperCase();
     page.drawText(upper, {
       x: marginX,
@@ -491,7 +493,7 @@ export async function generatePdf(
         color: ruleInk,
       });
     }
-    y -= Math.max(13, Math.round(lineHeightBody));
+    y -= isCads ? Math.max(11.5, Number((lineHeightBody * 0.94).toFixed(2))) : Math.max(13, Math.round(lineHeightBody));
   };
 
   const drawEntryHeader = (
@@ -714,10 +716,10 @@ export async function generatePdf(
 
   // 1. Contact Header (in main body)
   if (cv.contact.fullName) {
-    drawHeaderLines(cv.contact.fullName, bold, nameSize, nameSize + 4, headingInk);
+    drawHeaderLines(cv.contact.fullName, bold, nameSize, nameSize + (isCads ? 2.5 : 4), headingInk);
   }
   if (cv.contact.targetRole) {
-    drawHeaderLines(cv.contact.targetRole, bold, roleSize, roleSize + 4, accentInk);
+    drawHeaderLines(cv.contact.targetRole, bold, roleSize, roleSize + (isCads ? 2.5 : 4), accentInk);
   }
   const contactLine = [cv.contact.location, cv.contact.email, cv.contact.phone]
     .filter(Boolean)
@@ -726,7 +728,7 @@ export async function generatePdf(
     drawHeaderLines(contactLine, regular, contactSize, lineHeightContact, textInk);
   }
   drawCenteredContactLinks();
-  y -= 5;
+  y -= isCads ? 2.5 : 5;
 
   const customById = new Map(cv.customSections.map((s) => [s.id, s]));
 
@@ -745,14 +747,14 @@ export async function generatePdf(
       lineCount: metrics.lineCount,
       excerpt: makeExcerpt(cv.objective),
     });
-    y -= 2;
+    y -= sectionAfterGap;
   }
 
   // 3. Education
   if (sectionKey === 'education' && cv.education.length > 0) {
     drawSectionHeading('Education');
     cv.education.forEach((edu, idx) => {
-      if (idx > 0) y -= 5;
+      if (idx > 0) y -= entryGap;
       const entryStartPage = drawEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel);
       let totalLines = 1;
       if (edu.gpaText) {
@@ -807,14 +809,14 @@ export async function generatePdf(
         excerpt: makeExcerpt([edu.degreeName, edu.universityName].filter(Boolean).join(' — ')),
       });
     });
-    y -= 2;
+    y -= sectionAfterGap;
   }
 
   // 4. Experience
   if (sectionKey === 'experience' && cv.experience.length > 0) {
     drawSectionHeading('Experience');
     cv.experience.forEach((exp, idx) => {
-      if (idx > 0) y -= 5;
+      if (idx > 0) y -= entryGap;
       const entryStartPage = drawEntryHeader(exp.role, exp.organizationLine, exp.dateLabel);
       let totalLines = 1;
       exp.bullets.forEach((bullet, bIdx) => {
@@ -849,14 +851,14 @@ export async function generatePdf(
         excerpt: makeExcerpt([exp.role, exp.organization].filter(Boolean).join(' — ')),
       });
     });
-    y -= 2;
+    y -= sectionAfterGap;
   }
 
   // 5. Projects
   if (sectionKey === 'projects' && cv.projects.length > 0) {
     drawSectionHeading('Projects');
     cv.projects.forEach((proj, idx) => {
-      if (idx > 0) y -= 5;
+      if (idx > 0) y -= entryGap;
       const entryStartPage = drawEntryHeader(proj.titleLine, '', proj.dateLabel);
       let totalLines = 1;
       if (proj.technologies) {
@@ -903,7 +905,7 @@ export async function generatePdf(
         excerpt: makeExcerpt(proj.titleLine),
       });
     });
-    y -= 2;
+    y -= sectionAfterGap;
   }
 
   // 6. Certificates and Awards (compact single-line bullets: "Name, Organization | Detail, Date")
@@ -931,7 +933,7 @@ export async function generatePdf(
         excerpt: makeExcerpt(bulletLine),
       });
     });
-    y -= 2;
+    y -= sectionAfterGap;
   }
 
   // 7. Skills (3 lines in CADS mode: Technical, Languages, Personal)
@@ -1047,7 +1049,7 @@ export async function generatePdf(
   if (sectionKey === 'extracurriculars' && cv.extracurriculars.length > 0) {
     drawSectionHeading('Extracurricular Activities');
     cv.extracurriculars.forEach((extra, idx) => {
-      if (idx > 0) y -= 5;
+      if (idx > 0) y -= entryGap;
       const entryStartPage = drawEntryHeader(extra.role, extra.organization, extra.dateLabel);
       let totalLines = 1;
       extra.bullets.forEach((bullet, bIdx) => {
@@ -1110,7 +1112,7 @@ export async function generatePdf(
   if (custom && custom.entries.length > 0) {
     drawSectionHeading(custom.title);
     custom.entries.forEach((entry, idx) => {
-      if (idx > 0) y -= 5;
+      if (idx > 0) y -= entryGap;
       let entryStartPage = currentPageNumber;
       let totalLines = 0;
       if (entry.heading || entry.subheading || entry.date) {

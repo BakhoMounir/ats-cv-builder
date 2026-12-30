@@ -179,7 +179,7 @@ describe('CADS Student Toolkit compliance — 18 comprehensive scenarios', () =>
 
     const longDraft = createExampleDraft('mohamed-ai');
     longDraft.cvMode = 'cads';
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 18; i += 1) {
       longDraft.projects.push({
         id: `extra-p-${i}`,
         title: `Extended Engineering Benchmark Study ${i + 1}`,
