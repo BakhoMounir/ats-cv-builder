@@ -1,5 +1,5 @@
 import { formatLinkForPlainText } from '../model/links';
-import { formatCertificateBulletLine } from '../model/normalize';
+import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
 import type { NormalizedCV, NormalizedLink } from '../model/types';
 
 function pushEntryLinksTxt(lines: string[], links: ReadonlyArray<NormalizedLink> | undefined): void {
@@ -116,6 +116,24 @@ export function generatePlainText(cv: NormalizedCV): string {
           proj.bullets.forEach((bullet) => {
             lines.push(`- ${bullet}`);
           });
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'publications') {
+      if (cv.publications.length > 0) {
+        lines.push('');
+        lines.push('PUBLICATIONS');
+        if (cv.publicationLinks.length > 0) {
+          lines.push(cv.publicationLinks.map(formatLinkForPlainText).join(' | '));
+        }
+        cv.publications.forEach((pub) => {
+          const citation = formatPublicationCitation(pub);
+          const fullBullet = pub.description ? `${citation} ${pub.description}` : citation;
+          if (fullBullet) lines.push(`- ${fullBullet}`);
+          if (pub.titleLinkUrl) lines.push(`Link: ${pub.titleLinkUrl}`);
+          pushEntryLinksTxt(lines, pub.links);
         });
       }
       continue;

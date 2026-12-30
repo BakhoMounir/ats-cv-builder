@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { generatePdf, MAX_CV_PAGES, type PdfLayoutItem } from '../exporters/pdf';
 import { generatePlainText } from '../exporters/txt';
 import { extractFromPdfBytes } from '../importer/extractors';
-import { formatCertificateBulletLine } from '../model/normalize';
+import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
 import type { ShortenSuggestion } from '../model/shortenAdvice';
 import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 import { ShortenPanel } from './ShortenPanel';
@@ -10,6 +10,8 @@ import { ShortenPanel } from './ShortenPanel';
 interface CvPreviewProps {
   cv: NormalizedCV;
   pdfPageCount: number | null;
+  targetPageLimit?: 1 | 2;
+  overflowLines?: number;
   layoutItems?: PdfLayoutItem[];
   isCheckingPageCount: boolean;
   pdfPageError: string | null;
@@ -26,6 +28,8 @@ interface CvPreviewProps {
 export function CvPreview({
   cv,
   pdfPageCount,
+  targetPageLimit = 1,
+  overflowLines = 0,
   layoutItems = [],
   isCheckingPageCount,
   pdfPageError,
@@ -99,6 +103,7 @@ export function CvPreview({
     cv.education.length > 0 ||
     cv.experience.length > 0 ||
     cv.projects.length > 0 ||
+    cv.publications.length > 0 ||
     cv.certificates.length > 0 ||
     cv.skills.categories.length > 0 ||
     cv.skills.technical.length > 0 ||
@@ -563,6 +568,63 @@ export function CvPreview({
       );
     }
 
+    if (sectionKey === 'publications') {
+      if (cv.publications.length === 0) return null;
+
+      const entries = cv.publications.map((pub, idx) => ({
+        pub,
+        idx,
+        page: getEntryPage(`pub-${pub.id}`, 1),
+      }));
+      const firstPage = Math.min(...entries.map((e) => e.page));
+      const visible = entries.filter((e) => e.page === pageNum);
+      if (visible.length === 0) return null;
+
+      return (
+        <section key="publications" className="cv-section">
+          <h2 className={`cv-section-heading ${pageNum > firstPage ? 'cv-section-continued' : ''}`}>
+            {pageNum > firstPage ? 'Publications (continued)' : 'Publications'}
+          </h2>
+          {pageNum === firstPage && cv.publicationLinks.length > 0 && (
+            renderMultiLinksInline(cv.publicationLinks, 'publications-seclink', true)
+          )}
+          <ul className="cv-bullet-list">
+            {visible.map(({ pub, idx }) => {
+              const citation = formatPublicationCitation(pub);
+              return (
+                <li key={pub.id}>
+                  <span {...jumpProps(`publication-${idx}-title`, `Publication #${idx + 1}`)}>
+                    {pub.titleLinkUrl ? (
+                      <a href={pub.titleLinkUrl} tabIndex={-1}>
+                        {citation}
+                      </a>
+                    ) : (
+                      citation
+                    )}
+                  </span>
+                  {pub.links &&
+                    pub.links.length > 0 &&
+                    renderMultiLinksInline(pub.links, `publication-${idx}`, false)}
+                  {pub.description && (
+                    <div className="cv-detail-line">
+                      <span
+                        {...jumpProps(
+                          `publication-${idx}-description`,
+                          `Publication #${idx + 1} description`,
+                        )}
+                      >
+                        {pub.description}
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      );
+    }
+
     if (sectionKey === 'certificates') {
       if (cv.certificates.length === 0) return null;
 
@@ -998,9 +1060,11 @@ export function CvPreview({
         </div>
       </div>
 
-      {!isCheckingPageCount && pdfPageCount !== null && pdfPageCount > MAX_CV_PAGES && (
+      {!isCheckingPageCount && pdfPageCount !== null && pdfPageCount > targetPageLimit && (
         <ShortenPanel
           pageCount={pdfPageCount}
+          targetPageLimit={targetPageLimit}
+          overflowLines={overflowLines}
           suggestions={shortenSuggestions}
           onJumpToField={onJumpToField}
         />

@@ -17,6 +17,7 @@ import {
   ExtracurricularSection,
   LanguagesSection,
   ProjectsSection,
+  PublicationsSection,
   SkillsSection,
   type ErrorMap,
 } from './components/EditorSections';
@@ -33,7 +34,11 @@ import {
   type ExamplePresetId,
 } from './model/example';
 import { normalizeCV, resolveSectionOrder } from './model/normalize';
-import { buildShortenSuggestions, type ShortenSuggestion } from './model/shortenAdvice';
+import {
+  buildShortenSuggestions,
+  estimateOverflowLines,
+  type ShortenSuggestion,
+} from './model/shortenAdvice';
 import {
   clearDraftFromStorage,
   createEmptyCustomSection,
@@ -91,6 +96,7 @@ export function App() {
   const [pdfLayoutItems, setPdfLayoutItems] = useState<PdfLayoutItem[]>([]);
   const [pdfPageError, setPdfPageError] = useState<string | null>(null);
   const [shortenSuggestions, setShortenSuggestions] = useState<ShortenSuggestion[]>([]);
+  const [overflowLines, setOverflowLines] = useState<number>(0);
   const [pageLimitBlocked, setPageLimitBlocked] = useState(false);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
 
@@ -134,6 +140,7 @@ export function App() {
   const normalizedCv = useMemo(() => normalizeCV(draft), [draft]);
 
   const cvMode = draft.cvMode ?? 'cads';
+  const targetPageLimit: 1 | 2 = draft.targetPageLimit === 2 ? 2 : 1;
 
   const evidenceOptions = useMemo(
     () => [
@@ -164,7 +171,7 @@ export function App() {
   const editorSectionOrder = useMemo(
     () =>
       cvMode === 'cads'
-        ? ['objective', 'education', 'experience', 'projects', 'certificates', 'skills']
+        ? ['objective', 'education', 'experience', 'projects', 'publications', 'certificates', 'skills']
         : resolveSectionOrder(
             draft.sectionOrder,
             (draft.customSections ?? []).map((s) => s.id),
@@ -265,12 +272,25 @@ export function App() {
           setPdfPageCount(res.pageCount);
           setPdfLayoutItems(res.layoutItems);
           setPdfPageError(null);
-          if (res.pageCount > MAX_CV_PAGES) {
+          if (res.pageCount > targetPageLimit) {
             setShortenSuggestions(
-              buildShortenSuggestions(draft, normalizedCv, res.layoutItems, res.pageCount),
+              buildShortenSuggestions(
+                draft,
+                normalizedCv,
+                res.layoutItems,
+                res.pageCount,
+                res.pageCount > MAX_CV_PAGES ? MAX_CV_PAGES : targetPageLimit,
+              ),
+            );
+            setOverflowLines(
+              estimateOverflowLines(
+                res.layoutItems,
+                res.pageCount > MAX_CV_PAGES ? MAX_CV_PAGES : targetPageLimit,
+              ),
             );
           } else {
             setShortenSuggestions([]);
+            setOverflowLines(0);
             setPageLimitBlocked(false);
           }
         })
@@ -294,7 +314,7 @@ export function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [draft, normalizedCv]);
+  }, [draft, normalizedCv, targetPageLimit]);
 
   const focusShortenPanel = useCallback(() => {
     setMobileView('preview');
@@ -797,6 +817,23 @@ export function App() {
                 <option value="11.5">Body: 11.5 pt</option>
                 <option value="12">Body: 12 pt</option>
               </select>
+
+              <label htmlFor="cv-target-pages" className="sr-only">
+                Target page length
+              </label>
+              <select
+                id="cv-target-pages"
+                value={String(targetPageLimit)}
+                onChange={(e) =>
+                  updateDraft((prev) => ({
+                    ...prev,
+                    targetPageLimit: Number(e.target.value) === 2 ? 2 : 1,
+                  }))
+                }
+              >
+                <option value="1">Target: 1 Page (Recommended)</option>
+                <option value="2">Target: 2 Pages (Max)</option>
+              </select>
             </div>
           </div>
 
@@ -903,6 +940,20 @@ export function App() {
                     updateDraft((prev) => ({ ...prev, noProjectsYet }))
                   }
                   onChange={(projects) => updateDraft((prev) => ({ ...prev, projects }))}
+                />
+              );
+            }
+            if (sectionKey === 'publications') {
+              return (
+                <PublicationsSection
+                  key="publications"
+                  entries={draft.publications ?? []}
+                  sectionLinks={draft.publicationLinks ?? []}
+                  errors={errorMap}
+                  onChange={(publications) => updateDraft((prev) => ({ ...prev, publications }))}
+                  onChangeSectionLinks={(publicationLinks) =>
+                    updateDraft((prev) => ({ ...prev, publicationLinks }))
+                  }
                 />
               );
             }
@@ -1020,6 +1071,8 @@ export function App() {
           <CvPreview
             cv={normalizedCv}
             pdfPageCount={pdfPageCount}
+            targetPageLimit={targetPageLimit}
+            overflowLines={overflowLines}
             layoutItems={pdfLayoutItems}
             isCheckingPageCount={isCheckingPageCount}
             pdfPageError={pdfPageError}

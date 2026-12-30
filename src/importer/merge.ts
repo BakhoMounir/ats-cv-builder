@@ -37,6 +37,12 @@ export function findDuplicateEntryIds(existing: CVDraft, proposed: CVDraft): Set
     if (key !== '' && existingProj.has(key)) dupes.add(p.id);
   }
 
+  const existingPub = new Set((existing.publications ?? []).map((p) => normKey(p.title)));
+  for (const p of proposed.publications ?? []) {
+    const key = normKey(p.title);
+    if (key !== '' && existingPub.has(key)) dupes.add(p.id);
+  }
+
   const existingCert = new Set(
     existing.certificates.map((c) => normKey(c.name, c.organization)),
   );
@@ -67,6 +73,7 @@ export function collectAllProposedEntryIds(proposed: CVDraft): string[] {
     ...proposed.education.map((e) => e.id),
     ...proposed.experience.map((e) => e.id),
     ...proposed.projects.map((p) => p.id),
+    ...(proposed.publications ?? []).map((p) => p.id),
     ...proposed.certificates.map((c) => c.id),
     ...proposed.languages.map((l) => l.id),
     ...proposed.extracurriculars.map((ex) => ex.id),
@@ -82,6 +89,7 @@ export function applyImportedDraft(
   const includedEdu = reviewed.education.filter((e) => includedIds.has(e.id));
   const includedExp = reviewed.experience.filter((e) => includedIds.has(e.id));
   const includedProj = reviewed.projects.filter((p) => includedIds.has(p.id));
+  const includedPubs = (reviewed.publications ?? []).filter((p) => includedIds.has(p.id));
   const includedCert = reviewed.certificates.filter((c) => includedIds.has(c.id));
   const includedLang = reviewed.languages.filter((l) => includedIds.has(l.id));
   const includedExtra = reviewed.extracurriculars.filter((ex) => includedIds.has(ex.id));
@@ -98,6 +106,8 @@ export function applyImportedDraft(
       experience: includedExp,
       noProjectsYet: includedProj.length === 0 ? Boolean(reviewed.noProjectsYet) : false,
       projects: includedProj,
+      publications: includedPubs,
+      publicationLinks: reviewed.publicationLinks ?? [],
       noCertificatesYet: includedCert.length === 0 ? reviewed.noCertificatesYet : false,
       certificates: includedCert,
       skills: {
@@ -123,6 +133,7 @@ export function applyImportedDraft(
   const newEdu = includedEdu.filter((e) => !dupes.has(e.id));
   const newExp = includedExp.filter((e) => !dupes.has(e.id));
   const newProj = includedProj.filter((p) => !dupes.has(p.id));
+  const newPubs = includedPubs.filter((p) => !dupes.has(p.id));
   const newCert = includedCert.filter((c) => !dupes.has(c.id));
   const newLang = includedLang.filter((l) => !dupes.has(l.id));
   const newExtra = includedExtra.filter((ex) => !dupes.has(ex.id));
@@ -172,6 +183,16 @@ export function applyImportedDraft(
     noExperienceYet: newExp.length > 0 ? false : existing.noExperienceYet,
     experience: [...existing.experience, ...newExp],
     projects: [...existing.projects, ...newProj],
+    publications: [...(existing.publications ?? []), ...newPubs],
+    publicationLinks: [
+      ...(existing.publicationLinks ?? []),
+      ...(reviewed.publicationLinks ?? []).filter(
+        (l) =>
+          !(existing.publicationLinks ?? []).some(
+            (ex) => ex.url.trim().toLowerCase() === l.url.trim().toLowerCase(),
+          ),
+      ),
+    ].map((l, idx) => ({ ...l, order: idx })),
     noCertificatesYet: newCert.length > 0 ? false : existing.noCertificatesYet,
     certificates: [...existing.certificates, ...newCert],
     skills: {

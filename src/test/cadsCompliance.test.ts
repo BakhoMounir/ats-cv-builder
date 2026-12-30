@@ -50,6 +50,7 @@ describe('CADS Student Toolkit compliance — 18 comprehensive scenarios', () =>
         'education',
         'experience',
         'projects',
+        'publications',
         'certificates',
         'skills',
       ]);

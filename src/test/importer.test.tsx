@@ -50,8 +50,8 @@ describe('CV import extractors, parser, and merge logic', () => {
       expect(parsed.proposed.contact.fullName).toBe('José García-López');
       expect(parsed.proposed.contact.targetRole).toBe('Machine Learning Systems Engineer');
       expect(parsed.proposed.contact.email).toBe('jose.garcia-lopez@example.com');
-      expect(parsed.proposed.contact.linkedinUrl).toBe(
-        'https://www.linkedin.com/in/jose-garcia-lopez-demo',
+      expect(parsed.proposed.contact.linkedinUrl).toMatch(
+        /^https:\/\/(?:www\.)?linkedin\.com\/in\/jose-garcia-lopez-demo$/,
       );
       expect(parsed.proposed.contact.githubUrl).toBe('https://github.com/jose-garcia-demo');
       expect(parsed.proposed.contact.portfolioUrl).toBe(

@@ -1,6 +1,7 @@
 import { MONTHS } from './constants';
 import {
   formatLinkDisplayText,
+  formatShortVisibleUrl,
   isSafeHttpUrl,
   normalizeLinkList,
 } from './links';
@@ -136,6 +137,28 @@ export function formatCertificateBulletLine(cert: {
   return [left, right].filter(Boolean).join(' | ');
 }
 
+export function formatPublicationCitation(pub: {
+  authors: string;
+  title: string;
+  venue: string;
+  date: string;
+}): string {
+  const parts: string[] = [];
+  if (pub.authors) {
+    parts.push(pub.authors.endsWith('.') ? pub.authors : `${pub.authors}.`);
+  }
+  if (pub.title) {
+    parts.push(pub.title.endsWith('.') ? pub.title : `${pub.title}.`);
+  }
+  const venueDate = [pub.venue, pub.date && !pub.venue.includes(pub.date) ? pub.date : '']
+    .filter(Boolean)
+    .join(', ');
+  if (venueDate) {
+    parts.push(venueDate.endsWith('.') ? venueDate : `${venueDate}.`);
+  }
+  return parts.join(' ').trim();
+}
+
 export function deduplicateSkills(skills: ReadonlyArray<string>): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -214,25 +237,60 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
   } else {
     const linkedin = normalizeUrlText(draft.contact.linkedinUrl);
     if (linkedin) {
-      links.push({ label: 'LinkedIn', text: linkedin, url: linkedin, displayMode: 'full-url', type: 'LinkedIn' });
+      links.push({
+        id: 'legacy-linkedin',
+        label: 'LinkedIn',
+        text: formatShortVisibleUrl(linkedin),
+        url: linkedin,
+        displayMode: 'short-url',
+        type: 'LinkedIn',
+      });
     }
     const github = normalizeUrlText(draft.contact.githubUrl);
     if (github) {
-      links.push({ label: 'GitHub', text: github, url: github, displayMode: 'full-url', type: 'GitHub' });
+      links.push({
+        id: 'legacy-github',
+        label: 'GitHub',
+        text: formatShortVisibleUrl(github),
+        url: github,
+        displayMode: 'short-url',
+        type: 'GitHub',
+      });
     }
     const portfolio = normalizeUrlText(draft.contact.portfolioUrl);
     if (portfolio) {
-      links.push({ label: 'Portfolio', text: portfolio, url: portfolio, displayMode: 'full-url', type: 'Portfolio' });
+      links.push({
+        id: 'legacy-portfolio',
+        label: 'Portfolio',
+        text: formatShortVisibleUrl(portfolio),
+        url: portfolio,
+        displayMode: 'short-url',
+        type: 'Portfolio',
+      });
     }
     const behance = normalizeUrlText(draft.contact.behanceUrl ?? '');
     if (behance) {
-      links.push({ label: 'Behance', text: behance, url: behance, displayMode: 'full-url', type: 'Behance' });
+      links.push({
+        id: 'legacy-behance',
+        label: 'Behance',
+        text: formatShortVisibleUrl(behance),
+        url: behance,
+        displayMode: 'short-url',
+        type: 'Behance',
+      });
     }
     for (const extraLink of draft.contact.otherLinks ?? []) {
       const url = normalizeUrlText(extraLink.url);
       const label = extraLink.label.trim();
       if (url && label) {
-        links.push({ label, text: url, url, displayMode: 'full-url', type: label });
+        links.push({
+          id: `legacy-other-${extraLink.id}`,
+          label,
+          text: formatShortVisibleUrl(url),
+          url,
+          displayMode: 'short-url',
+          type: label,
+        });
       }
     }
   }
@@ -353,6 +411,36 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
             linkLayout: p.linkLayout ?? 'auto',
           };
         });
+
+  const publications = (draft.publications ?? [])
+    .filter(
+      (pub) =>
+        pub.visible !== false &&
+        (pub.title.trim().length > 0 ||
+          pub.authors.trim().length > 0 ||
+          pub.description.trim().length > 0),
+    )
+    .map((pub) => {
+      const pubLinks = normalizeLinkList(pub.links, undefined, undefined, 'publication');
+      return {
+        id: pub.id,
+        authors: sanitizeRenderableText(pub.authors),
+        title: sanitizeRenderableText(pub.title),
+        venue: sanitizeRenderableText(pub.venue),
+        date: sanitizeRenderableText(pub.date),
+        description: sanitizeRenderableText(pub.description) || null,
+        titleLinkUrl: pubLinks.titleLinkUrl,
+        links: pubLinks.links,
+        linkLayout: pub.linkLayout ?? 'auto',
+      };
+    });
+
+  const publicationLinks = normalizeLinkList(
+    draft.publicationLinks,
+    undefined,
+    undefined,
+    'publication-section',
+  ).links;
 
   const rawCertificates = draft.noCertificatesYet
     ? []
@@ -505,6 +593,7 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
 
   return {
     cvMode,
+    targetPageLimit: draft.targetPageLimit === 2 ? 2 : 1,
     programme,
     typography,
     contact: {
@@ -521,6 +610,8 @@ export function normalizeCV(draft: CVDraft): NormalizedCV {
     education,
     experience,
     projects,
+    publications,
+    publicationLinks,
     certificates,
     skills,
     languages,

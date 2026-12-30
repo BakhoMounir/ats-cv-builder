@@ -23,6 +23,7 @@ import type {
   LanguageProficiency,
   ProjectEntry,
   ProjectType,
+  PublicationEntry,
 } from '../model/types';
 import {
   isValidGitHubProfileUrl,
@@ -70,8 +71,8 @@ const SECTION_HEADING_KEYWORDS: Array<{ section: SectionKey; patterns: RegExp[] 
   {
     section: 'research',
     patterns: [
-      /^(?:research|publications|research\s*(?:&|and)\s*publications|papers|academic\s+publications|selected\s+publications)$/i,
-      /\b(?:publications?|research\s+and\s+publications?)\b/i,
+      /^(?:research|publications|research\s+publications|selected\s+publications|research\s+papers|research\s*(?:&|and)\s*publications|papers|academic\s+publications)$/i,
+      /\b(?:publications?|research\s+papers?|research\s+and\s+publications?)\b/i,
     ],
   },
   {
@@ -609,6 +610,7 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
 
   // --- 1. Contact Information ---
   const contactUrls = new Set<string>(doc.urls);
+  const contactLineUrls = new Set<string>();
   const contactLines = buckets.contact.filter((l) => l.text.trim().length > 0);
   const remainingContactLines: string[] = [];
 
@@ -616,17 +618,26 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
     let text = line.text.trim();
     const urlsInLine = text.match(URL_RE) ?? [];
     for (const u of urlsInLine) {
-      contactUrls.add(u.replace(/[.,;:]+$/, ''));
+      const cleanU = u.replace(/[.,;:]+$/, '');
+      contactUrls.add(cleanU);
+      contactLineUrls.add(cleanU);
     }
     for (const u of line.urls ?? []) {
       contactUrls.add(u);
+      contactLineUrls.add(u);
     }
     const bareProfileMatches =
       text.match(
-        /(?<![/@\w])(?:www\.)?(?:github\.com\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?|linkedin\.com\/in\/[A-Za-z0-9%_.-]+\/?|behance\.net\/[A-Za-z0-9_.-]+)/gi,
+        /(?<![/@\w])(?:www\.)?(?:github\.com\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?|linkedin\.com\/in\/[A-Za-z0-9%_.-]+\/?|behance\.net\/[A-Za-z0-9_.-]+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|edu|me|ai|co)(?:\/[^\s|•,;]*)?)/gi,
       ) ?? [];
     for (const bare of bareProfileMatches) {
-      contactUrls.add(`https://${bare.replace(/[.,;:]+$/, '')}`);
+      if (EMAIL_RE.test(bare)) continue;
+      // Skip if this token is part of an email domain (preceded by @)
+      const idx = text.indexOf(bare);
+      if (idx > 0 && text[idx - 1] === '@') continue;
+      const fullU = `https://${bare.replace(/[.,;:]+$/, '')}`;
+      contactUrls.add(fullU);
+      contactLineUrls.add(fullU);
     }
 
     const emailMatch = text.match(EMAIL_RE);
@@ -780,6 +791,16 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   }
   if (!draft.contact.linkedinUrl) {
     needsReview['contact-linkedinUrl'] = 'LinkedIn profile URL was not detected.';
+  }
+
+  if (!draft.contact.portfolioUrl) {
+    for (const url of contactLineUrls) {
+      if (!seenExtraUrls.has(url) && isValidHttpsUrl(url)) {
+        draft.contact.portfolioUrl = url;
+        seenExtraUrls.add(url);
+        break;
+      }
+    }
   }
 
   // --- 2. Career Objective ---
@@ -1282,7 +1303,236 @@ export function parseExtractedDocument(doc: ExtractedDocument): ParsedImportResu
   };
 
   parseProjectLines(buckets.projects, '');
-  parseProjectLines(buckets.research, 'Research');
+
+  // --- 5b. Publications (native section; also preserves legacy ### Research-and-Publications project mapping) ---
+  const researchClean = buckets.research.filter((l) => l.text.trim().length > 0);
+  const hasMdSubheadings = researchClean.some((l) => Boolean(l.headingLevel && l.headingLevel >= 3));
+
+  const parseCitationText = (raw: string): {
+    authors: string;
+    title: string;
+    venue: string;
+    date: string;
+  } => {
+    const clean = raw.trim();
+    const yearMatch = clean.match(/\b((?:19|20)\d{2})\b/);
+    const date = yearMatch ? yearMatch[1] : '';
+
+    // Pattern: "Authors. Title. Venue, 2026, pp. 158–162."
+    // Look for "et al." or initialed author prefix before first sentence period
+    const authorMatch = clean.match(
+      /^([A-Z][A-Za-z.\s,'’-]{2,80}?(?:et\s+al\.|[A-Z]\.\s+[A-Z][a-z]+)\.?)\s+(.+)$/,
+    );
+    if (authorMatch) {
+      const authors = authorMatch[1].replace(/\.+$/, '').trim();
+      const rest = authorMatch[2].trim();
+      const sentenceParts = rest.split(/\.\s+/);
+      if (sentenceParts.length >= 2) {
+        const title = sentenceParts[0].replace(/\.+$/, '').trim();
+        const venue = sentenceParts.slice(1).join('. ').replace(/\.+$/, '').trim();
+        return { authors, title, venue, date };
+      }
+      return { authors, title: rest.replace(/\.+$/, '').trim(), venue: '', date };
+    }
+
+    // Fallback: "Title | Venue | 2026"
+    const pipes = clean.split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
+    if (pipes.length >= 2) {
+      return {
+        authors: '',
+        title: pipes[0],
+        venue: pipes.slice(1).join(', '),
+        date,
+      };
+    }
+
+    return { authors: '', title: clean.replace(/\.+$/, '').trim(), venue: '', date };
+  };
+
+  if (hasMdSubheadings) {
+    // Keep backward compatibility with cv-revised.md "Research and Publications" ### headings
+    parseProjectLines(buckets.research, 'Research');
+  }
+
+  // Always extract native PublicationEntry items (bullet citations, plain citations, or ### headings)
+  const parsedPublications: PublicationEntry[] = [];
+  const parsedPubSectionLinks: NonNullable<CVDraft['publicationLinks']> = [];
+  let currentPub: PublicationEntry | null = null;
+
+  for (const line of researchClean) {
+    const text = line.text.trim();
+    if (text === '|') continue;
+
+    // Section-level links before any publication entry (e.g., "[Google Scholar](...) | [ORCID](...)")
+    if (!currentPub && line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
+      for (const rl of line.richLinks) {
+        const detected = detectPlatformFromUrl(rl.url, 'publication-section');
+        parsedPubSectionLinks.push({
+          id: createEntryId('imp-pubsec-lnk'),
+          type: detected,
+          url: rl.url,
+          label: rl.label,
+          displayMode: 'platform-label',
+          visible: true,
+          order: parsedPubSectionLinks.length,
+        });
+      }
+      continue;
+    }
+
+    // Entry-level link-only line under currentPub
+    if (currentPub && line.isLinkOnlyLine && line.richLinks && line.richLinks.length > 0) {
+      const existingLinks = currentPub.links ?? [];
+      for (const rl of line.richLinks) {
+        if (existingLinks.some((l) => l.url.toLowerCase() === rl.url.toLowerCase())) continue;
+        const detected = detectPlatformFromUrl(rl.url, 'publication');
+        existingLinks.push({
+          id: createEntryId('imp-pub-lnk'),
+          type: detected,
+          url: rl.url,
+          label: rl.label,
+          displayMode: rl.label.toLowerCase() === detected.toLowerCase() ? 'platform-label' : 'custom-label',
+          visible: true,
+          order: existingLinks.length,
+        });
+      }
+      currentPub.links = existingLinks;
+      continue;
+    }
+
+    // New publication entry: bullet citation OR ### heading
+    if (line.isBullet || (line.headingLevel && line.headingLevel >= 3)) {
+      if (line.isBullet && hasMdSubheadings && currentPub) {
+        // Under ### heading, bullets are descriptions
+        currentPub.description = currentPub.description
+          ? `${currentPub.description} ${text}`
+          : text;
+        if (line.urls && line.urls.length > 0) {
+          const existingLinks = currentPub.links ?? [];
+          for (const u of line.urls) {
+            if (existingLinks.some((l) => l.url.toLowerCase() === u.toLowerCase())) continue;
+            const detected = detectPlatformFromUrl(u, 'publication');
+            existingLinks.push({
+              id: createEntryId('imp-pub-lnk'),
+              type: detected,
+              url: u,
+              label: detected,
+              displayMode: existingLinks.length === 0 ? 'linked-title' : 'platform-label',
+              visible: true,
+              order: existingLinks.length,
+            });
+          }
+          currentPub.links = existingLinks;
+        }
+        continue;
+      }
+
+      const parsedCit = parseCitationText(text);
+      const pubLinks: NonNullable<PublicationEntry['links']> = [];
+      if (line.richLinks && line.richLinks.length > 0) {
+        line.richLinks.forEach((rl, i) => {
+          const detected = detectPlatformFromUrl(rl.url, 'publication');
+          pubLinks.push({
+            id: createEntryId('imp-pub-lnk'),
+            type: detected,
+            url: rl.url,
+            label: rl.isLinkedTitle ? '' : rl.label,
+            displayMode: rl.isLinkedTitle || i === 0 ? 'linked-title' : 'platform-label',
+            visible: true,
+            order: pubLinks.length,
+          });
+        });
+      } else if (line.urls && line.urls.length > 0) {
+        line.urls.forEach((u, i) => {
+          const detected = detectPlatformFromUrl(u, 'publication');
+          pubLinks.push({
+            id: createEntryId('imp-pub-lnk'),
+            type: detected,
+            url: u,
+            label: detected,
+            displayMode: i === 0 ? 'linked-title' : 'platform-label',
+            visible: true,
+            order: pubLinks.length,
+          });
+        });
+      }
+
+      const pubEntry: PublicationEntry = {
+        id: createEntryId('imp-pub'),
+        authors: parsedCit.authors,
+        title: parsedCit.title,
+        venue: parsedCit.venue,
+        date: parsedCit.date,
+        description: '',
+        visible: true,
+        links: pubLinks,
+        linkLayout: 'auto',
+      };
+      parsedPublications.push(pubEntry);
+      currentPub = pubEntry;
+      continue;
+    }
+
+    // Continuation / description line right below a bullet citation
+    if (currentPub) {
+      // Check if it's an "Author One, Author Two | Conference | 2026" metadata line under a ### heading
+      if (hasMdSubheadings && !currentPub.authors && text.includes('|')) {
+        const meta = text.split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
+        if (meta[0]) currentPub.authors = meta[0];
+        if (meta[1]) currentPub.venue = meta[1];
+        if (meta[2]) currentPub.date = meta[2];
+      } else {
+        currentPub.description = currentPub.description
+          ? `${currentPub.description} ${text}`
+          : text;
+      }
+      if (line.urls && line.urls.length > 0) {
+        const existingLinks = currentPub.links ?? [];
+        for (const u of line.urls) {
+          if (existingLinks.some((l) => l.url.toLowerCase() === u.toLowerCase())) continue;
+          const detected = detectPlatformFromUrl(u, 'publication');
+          existingLinks.push({
+            id: createEntryId('imp-pub-lnk'),
+            type: detected,
+            url: u,
+            label: detected,
+            displayMode: existingLinks.length === 0 ? 'linked-title' : 'platform-label',
+            visible: true,
+            order: existingLinks.length,
+          });
+        }
+        currentPub.links = existingLinks;
+      }
+      continue;
+    }
+
+    // Plain citation without bullet
+    const parsedCit = parseCitationText(text);
+    const pubEntry: PublicationEntry = {
+      id: createEntryId('imp-pub'),
+      authors: parsedCit.authors,
+      title: parsedCit.title,
+      venue: parsedCit.venue,
+      date: parsedCit.date,
+      description: '',
+      visible: true,
+      links: (line.urls ?? []).map((u, i) => ({
+        id: createEntryId('imp-pub-lnk'),
+        type: detectPlatformFromUrl(u, 'publication'),
+        url: u,
+        label: '',
+        displayMode: i === 0 ? 'linked-title' : 'platform-label',
+        visible: true,
+        order: i,
+      })),
+      linkLayout: 'auto',
+    };
+    parsedPublications.push(pubEntry);
+    currentPub = pubEntry;
+  }
+
+  draft.publications = parsedPublications;
+  draft.publicationLinks = parsedPubSectionLinks;
 
   for (const proj of draft.projects) {
     if (proj.bullets.length === 0) {

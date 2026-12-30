@@ -10,7 +10,7 @@ import {
   TextRun,
   convertMillimetersToTwip,
 } from 'docx';
-import { formatCertificateBulletLine } from '../model/normalize';
+import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
 import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 
 // A4 portrait: 210mm x 297mm, CADS 20mm margins -> 170mm content width
@@ -538,6 +538,26 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
           proj.bullets.forEach((bullet) => {
             children.push(makeBulletParagraph(bullet, p));
           });
+        });
+      }
+      continue;
+    }
+
+    if (sectionKey === 'publications') {
+      if (cv.publications.length > 0) {
+        children.push(makeSectionHeading('Publications', p));
+        if (cv.publicationLinks.length > 0) {
+          children.push(makeMultiLinkParagraph(cv.publicationLinks, p));
+        }
+        cv.publications.forEach((pub) => {
+          const citation = formatPublicationCitation(pub);
+          const fullBullet = pub.description ? `${citation} ${pub.description}` : citation;
+          if (fullBullet) {
+            children.push(makeBulletParagraph(fullBullet, p, pub.titleLinkUrl ?? undefined));
+          }
+          if (pub.links && pub.links.length > 0) {
+            children.push(makeMultiLinkParagraph(pub.links, p));
+          }
         });
       }
       continue;

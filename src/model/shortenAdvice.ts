@@ -20,12 +20,35 @@ const SECTION_NAMES: Record<PdfLayoutItem['section'], string> = {
   education: 'Education',
   experience: 'Experience',
   projects: 'Projects',
+  publications: 'Publications',
   certificates: 'Certificates and Awards',
   skills: 'Skills',
   languages: 'Languages',
   extracurriculars: 'Extracurricular Activities',
   custom: 'Custom Section',
 };
+
+/**
+ * Estimates the exact number of rendered PDF lines that spill past targetPages
+ * directly from pdf-lib's actual layout items.
+ */
+export function estimateOverflowLines(
+  layoutItems: ReadonlyArray<PdfLayoutItem>,
+  targetPages: 1 | 2,
+): number {
+  let lines = 0;
+  for (const item of layoutItems) {
+    if (item.kind === 'entry' && item.section !== 'education' && item.section !== 'publications') {
+      continue;
+    }
+    if (item.startPage > targetPages) {
+      lines += item.lineCount;
+    } else if (item.endPage > targetPages) {
+      lines += Math.max(1, Math.ceil(item.lineCount / 2));
+    }
+  }
+  return Math.max(1, lines);
+}
 
 /**
  * Resolves the exact DOM bullet textarea ID in the editor even when the draft contains blank bullets.
@@ -67,8 +90,9 @@ export function buildShortenSuggestions(
   normalizedCv: NormalizedCV,
   layoutItems: ReadonlyArray<PdfLayoutItem>,
   pageCount: number,
+  targetPages: 1 | 2 = MAX_CV_PAGES,
 ): ShortenSuggestion[] {
-  if (pageCount <= MAX_CV_PAGES) return [];
+  if (pageCount <= targetPages) return [];
 
   const candidates: ShortenSuggestion[] = [];
   const usedIds = new Set<string>();
@@ -128,11 +152,30 @@ export function buildShortenSuggestions(
     }
   });
 
-  // 1. Specific overflow bullets of entries that start on page 1–2 and spill onto page 3+
+  // 0b. Publication descriptions that can be condensed to save lines
+  (draft.publications ?? []).forEach((pub, idx) => {
+    if (pub.visible === false) return;
+    if (pub.description.trim().length > 90) {
+      addCandidate({
+        id: `pub-desc-${pub.id}`,
+        locationLabel: `Publications → ${pub.title || `Publication #${idx + 1}`}`,
+        fieldId: `publication-${idx}-description`,
+        excerpt: pub.description.trim().slice(0, 72),
+        advice:
+          'Condense the publication description to one short clause (or omit it if the key result already appears in your Profile) to save 1–2 lines.',
+        onOverflowPage: layoutItems.some(
+          (li) => li.section === 'publications' && li.entryId === pub.id && li.endPage > targetPages,
+        ),
+        score: 78,
+      });
+    }
+  });
+
+  // 1. Specific overflow bullets of entries that start on page <= targetPages and spill past targetPages
   for (const item of layoutItems) {
-    if (item.kind !== 'bullet' || item.endPage <= MAX_CV_PAGES) continue;
+    if (item.kind !== 'bullet' || item.endPage <= targetPages) continue;
     const parentEntry = item.entryId ? entrySpanMap.get(item.entryId) : undefined;
-    const spansBoundary = Boolean(parentEntry && parentEntry.startPage <= MAX_CV_PAGES);
+    const spansBoundary = Boolean(parentEntry && parentEntry.startPage <= targetPages);
     const bulletNum = (item.bulletIndex ?? 0) + 1;
     const entryName = item.entryTitle || 'Entry';
 

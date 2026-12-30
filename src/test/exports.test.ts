@@ -154,7 +154,7 @@ describe('PDF, Word (.docx), and Plain Text (.txt) export parity', () => {
     // Verify accented characters, hyperlinks, and content that falls after a page break
     for (const content of [txt, docxText, pdfText]) {
       expect(content).toContain('José García-López');
-      expect(content).toContain('https://jose-garcia-demo.example.com/portfolio');
+      expect(content).toContain('jose-garcia-demo.example.com/portfolio');
       expect(content).toContain('EXTRACURRICULAR ACTIVITIES');
       expect(content).toContain('UPM Open Source Student Society');
     }

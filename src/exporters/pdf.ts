@@ -3,7 +3,7 @@ import { PDFDocument, PDFName, PDFString, rgb, type PDFFont, type PDFPage } from
 import regularFontUrl from '../assets/fonts/LiberationSans-Regular.ttf?url';
 import boldFontUrl from '../assets/fonts/LiberationSans-Bold.ttf?url';
 import italicFontUrl from '../assets/fonts/LiberationSans-Italic.ttf?url';
-import { formatCertificateBulletLine } from '../model/normalize';
+import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
 import type { LinkLayout, NormalizedCV, NormalizedLink } from '../model/types';
 
 export const MAX_CV_PAGES = 2;
@@ -22,6 +22,7 @@ export interface PdfLayoutItem {
     | 'education'
     | 'experience'
     | 'projects'
+    | 'publications'
     | 'certificates'
     | 'skills'
     | 'languages'
@@ -148,6 +149,15 @@ function collectAllStrings(cv: NormalizedCV): string[] {
       p.portfolioUrl ?? '',
       ...p.bullets,
     ]),
+    ...cv.publications.flatMap((pub) => [
+      pub.authors,
+      pub.title,
+      pub.venue,
+      pub.date,
+      pub.description ?? '',
+      ...(pub.links ?? []).map((l) => l.text),
+    ]),
+    ...cv.publicationLinks.map((l) => l.text),
     ...cv.certificates.flatMap((c) => [
       c.titleLine,
       c.organization,
@@ -1090,6 +1100,37 @@ export async function generatePdf(
         endPage: currentPageNumber,
         lineCount: totalLines,
         excerpt: makeExcerpt(proj.titleLine),
+      });
+    });
+    y -= sectionAfterGap;
+  }
+
+  // 5b. Publications (compact citation bullet + optional description + links)
+  if (sectionKey === 'publications' && cv.publications.length > 0) {
+    drawSectionHeading('Publications');
+    if (cv.publicationLinks.length > 0) {
+      drawMultiLinkRow(cv.publicationLinks);
+    }
+    cv.publications.forEach((pub, idx) => {
+      const citation = formatPublicationCitation(pub);
+      const fullBullet = pub.description ? `${citation} ${pub.description}` : citation;
+      const m = drawBullet(fullBullet, pub.titleLinkUrl ?? undefined);
+      let totalLines = m.lineCount;
+      if (pub.links && pub.links.length > 0) {
+        totalLines += drawMultiLinkRow(pub.links, marginX + BULLET_INDENT);
+      }
+      layoutItems.push({
+        id: `pub-${pub.id}`,
+        fieldId: `publication-${idx}-title`,
+        section: 'publications',
+        entryId: pub.id,
+        entryIndex: idx,
+        entryTitle: pub.title || `Publication #${idx + 1}`,
+        kind: 'entry',
+        startPage: m.startPage,
+        endPage: currentPageNumber,
+        lineCount: totalLines,
+        excerpt: makeExcerpt(citation),
       });
     });
     y -= sectionAfterGap;

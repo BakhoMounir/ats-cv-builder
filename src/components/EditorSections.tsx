@@ -19,9 +19,11 @@ import {
   createEmptyLanguage,
   createEmptyPersonalSkill,
   createEmptyProject,
+  createEmptyPublication,
 } from '../model/storage';
 import type {
   CVDraft,
+  CVLink,
   CVMode,
   CertificateCategory,
   CertificateEntry,
@@ -36,6 +38,7 @@ import type {
   LanguageProficiency,
   ProjectEntry,
   ProjectType,
+  PublicationEntry,
 } from '../model/types';
 import {
   findEmailWarnings,
@@ -1369,6 +1372,176 @@ export function ProjectsSection({
         onClick={() => onChange([...entries, createEmptyProject()])}
       >
         + Add Project
+      </button>
+    </section>
+  );
+}
+
+interface PublicationsSectionProps {
+  entries: PublicationEntry[];
+  sectionLinks: CVLink[];
+  errors: ErrorMap;
+  onChange: (next: PublicationEntry[]) => void;
+  onChangeSectionLinks: (next: CVLink[]) => void;
+}
+
+export function PublicationsSection({
+  entries,
+  sectionLinks,
+  errors,
+  onChange,
+  onChangeSectionLinks,
+}: PublicationsSectionProps) {
+  const updateEntry = (index: number, patch: Partial<PublicationEntry>) => {
+    const next = entries.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  return (
+    <section className="editor-section" aria-labelledby="section-publications-heading">
+      <div className="section-header-row">
+        <h2 id="section-publications-heading">Publications</h2>
+        <span className="section-optional-tag">Optional</span>
+      </div>
+      <p className="field-hint">
+        Add peer-reviewed papers, conference proceedings, or preprints. Uses a compact citation
+        format with an optional short description. Leave empty to omit this section from exports.
+      </p>
+
+      <LinkListEditor
+        title="Academic Profile Links (e.g., Google Scholar, ORCID)"
+        context="publication-section"
+        fieldPrefix="publications-seclink"
+        links={sectionLinks}
+        onChange={onChangeSectionLinks}
+        compact
+        addButtonLabel="+ Add Academic Profile"
+        errors={errors}
+      />
+
+      {entries.map((pub, index) => {
+        const prefix = `publication-${index}`;
+        const isHidden = pub.visible === false;
+        return (
+          <div key={pub.id} className={`entry-card ${isHidden ? 'is-hidden-link' : ''}`}>
+            <div className="entry-card-header">
+              <h3>
+                Publication #{index + 1} {isHidden && <span className="link-hidden-pill">Hidden</span>}
+              </h3>
+              <div className="row-action-buttons">
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  aria-pressed={isHidden}
+                  onClick={() => updateEntry(index, { visible: isHidden })}
+                >
+                  {isHidden ? 'Show' : 'Hide'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === 0}
+                  onClick={() => onChange(moveItem(entries, index, -1))}
+                >
+                  Move Up
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  disabled={index === entries.length - 1}
+                  onClick={() => onChange(moveItem(entries, index, 1))}
+                >
+                  Move Down
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost-danger"
+                  onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor={`${prefix}-title`}>Publication title *</label>
+              <input
+                id={`${prefix}-title`}
+                type="text"
+                value={pub.title}
+                placeholder="e.g., Dynamic INT8 quantization for DistilBERT across batch sizes"
+                onChange={(e) => updateEntry(index, { title: e.target.value })}
+              />
+            </div>
+
+            <div className="field-grid three-col">
+              <div className="field">
+                <label htmlFor={`${prefix}-authors`}>Authors (preserve order)</label>
+                <input
+                  id={`${prefix}-authors`}
+                  type="text"
+                  value={pub.authors}
+                  placeholder="e.g., B. Ramzy et al."
+                  onChange={(e) => updateEntry(index, { authors: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`${prefix}-venue`}>Venue / Journal / Pages</label>
+                <input
+                  id={`${prefix}-venue`}
+                  type="text"
+                  value={pub.venue}
+                  placeholder="e.g., ICAAD 2026, pp. 158–162"
+                  onChange={(e) => updateEntry(index, { venue: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`${prefix}-date`}>Year / Date</label>
+                <input
+                  id={`${prefix}-date`}
+                  type="text"
+                  value={pub.date}
+                  placeholder="e.g., 2026 or Sep 2026"
+                  onChange={(e) => updateEntry(index, { date: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor={`${prefix}-description`}>Short description / key finding (optional)</label>
+              <textarea
+                id={`${prefix}-description`}
+                rows={2}
+                value={pub.description}
+                placeholder="e.g., On a 96-core CPU, INT8 delivered 5.04× the throughput of FP32 at batch size 1."
+                onChange={(e) => updateEntry(index, { description: e.target.value })}
+              />
+            </div>
+
+            <LinkListEditor
+              title="Publication Links"
+              context="publication"
+              fieldPrefix={prefix}
+              links={pub.links ?? []}
+              onChange={(links) => updateEntry(index, { links })}
+              linkLayout={pub.linkLayout ?? 'auto'}
+              onChangeLayout={(linkLayout) => updateEntry(index, { linkLayout })}
+              allowLinkedTitle
+              compact
+              addButtonLabel="+ Add Publication Link"
+              errors={errors}
+            />
+          </div>
+        );
+      })}
+
+      <button
+        id="publications-add"
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => onChange([...entries, createEmptyPublication()])}
+      >
+        + Add Publication
       </button>
     </section>
   );

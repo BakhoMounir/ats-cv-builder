@@ -1,5 +1,5 @@
 import type { NormalizedCV, NormalizedLink } from '../model/types';
-import { formatCertificateBulletLine } from '../model/normalize';
+import { formatCertificateBulletLine, formatPublicationCitation } from '../model/normalize';
 
 function formatMdLink(link: NormalizedLink): string {
   const text = link.text.trim() || link.label.trim() || link.url;
@@ -108,6 +108,27 @@ export function generateMarkdown(cv: NormalizedCV): string {
         if (proj.technologies) lines.push(`Technologies: ${proj.technologies}`);
         for (const bullet of proj.bullets) {
           lines.push(`- ${bullet}`);
+        }
+      }
+      continue;
+    }
+
+    if (sectionKey === 'publications' && cv.publications.length > 0) {
+      lines.push('');
+      lines.push('## Publications');
+      const secLinkRow = formatMdLinkRow(cv.publicationLinks);
+      if (secLinkRow) {
+        lines.push('');
+        lines.push(secLinkRow);
+      }
+      lines.push('');
+      for (const pub of cv.publications) {
+        const citation = formatPublicationCitation(pub);
+        const rendered = pub.titleLinkUrl ? `[${citation}](${pub.titleLinkUrl})` : citation;
+        const extraRow = formatMdLinkRow(pub.links);
+        lines.push(`- ${rendered}${extraRow ? ` | ${extraRow}` : ''}`);
+        if (pub.description) {
+          lines.push(`  ${pub.description}`);
         }
       }
       continue;

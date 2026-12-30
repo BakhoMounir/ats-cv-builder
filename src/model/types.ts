@@ -177,6 +177,16 @@ export interface ProjectEntry extends LinkableEntry {
   bullets: string[];
 }
 
+export interface PublicationEntry extends LinkableEntry {
+  id: string;
+  authors: string;
+  title: string;
+  venue: string;
+  date: string;
+  description: string;
+  visible?: boolean;
+}
+
 export interface CertificateEntry extends LinkableEntry {
   id: string;
   category: CertificateCategory;
@@ -232,6 +242,7 @@ export const CADS_SECTION_ORDER = [
   'education',
   'experience',
   'projects',
+  'publications',
   'certificates',
   'skills',
 ] as const;
@@ -242,6 +253,7 @@ export const DEFAULT_SECTION_ORDER = [
   'extracurriculars',
   'experience',
   'projects',
+  'publications',
   'certificates',
   'skills',
   'languages',
@@ -268,6 +280,7 @@ export interface CVDraft {
   version: 1;
   linksMigrationVersion?: number;
   cvMode?: CVMode;
+  targetPageLimit?: 1 | 2;
   isExample: boolean;
   contact: ContactInfo;
   objective: CareerObjectiveDraft;
@@ -276,6 +289,8 @@ export interface CVDraft {
   experience: ExperienceEntry[];
   noProjectsYet?: boolean;
   projects: ProjectEntry[];
+  publications?: PublicationEntry[];
+  publicationLinks?: CVLink[];
   noCertificatesYet: boolean;
   certificates: CertificateEntry[];
   skills: SkillsDraft;
@@ -296,6 +311,7 @@ export interface ValidationError {
     | 'education'
     | 'experience'
     | 'projects'
+    | 'publications'
     | 'certificates'
     | 'skills'
     | 'languages'
@@ -355,6 +371,18 @@ export interface NormalizedProject {
   url: string | null;
   portfolioUrl: string | null;
   bullets: string[];
+  titleLinkUrl?: string | null;
+  links?: NormalizedLink[];
+  linkLayout?: LinkLayout;
+}
+
+export interface NormalizedPublication {
+  id: string;
+  authors: string;
+  title: string;
+  venue: string;
+  date: string;
+  description: string | null;
   titleLinkUrl?: string | null;
   links?: NormalizedLink[];
   linkLayout?: LinkLayout;
@@ -432,6 +460,7 @@ export interface NormalizedCustomSection {
 
 export interface NormalizedCV {
   cvMode: CVMode;
+  targetPageLimit: 1 | 2;
   programme: string;
   typography: DocumentTypography;
   contact: {
@@ -448,6 +477,8 @@ export interface NormalizedCV {
   education: NormalizedEducation[];
   experience: NormalizedExperience[];
   projects: NormalizedProject[];
+  publications: NormalizedPublication[];
+  publicationLinks: NormalizedLink[];
   certificates: NormalizedCertificate[];
   skills: NormalizedSkills;
   languages: NormalizedLanguage[];

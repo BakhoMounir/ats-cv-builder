@@ -76,6 +76,29 @@ function collectAllDraftLinks(draft: CVDraft): CollectedLink[] {
     });
   });
 
+  (draft.publicationLinks ?? []).forEach((link, lIdx) => {
+    out.push({
+      link,
+      section: 'Publications',
+      entryName: 'Publications (Section Links)',
+      fieldId: `publications-seclink-link-${lIdx}-url`,
+      context: 'section',
+    });
+  });
+
+  (draft.publications ?? []).forEach((pub, idx) => {
+    if (pub.visible === false) return;
+    (pub.links ?? []).forEach((link, lIdx) => {
+      out.push({
+        link,
+        section: 'Publications',
+        entryName: pub.title || `Publication #${idx + 1}`,
+        fieldId: `publication-${idx}-link-${lIdx}-url`,
+        context: 'entry',
+      });
+    });
+  });
+
   draft.certificates.forEach((cert, idx) => {
     (cert.links ?? []).forEach((link, lIdx) => {
       out.push({

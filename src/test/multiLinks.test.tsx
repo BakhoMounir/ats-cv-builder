@@ -13,6 +13,7 @@ import { generateMarkdown } from '../exporters/markdown';
 import { generatePdf, type PdfFontBytes } from '../exporters/pdf';
 import { generatePlainText } from '../exporters/txt';
 import { extractFromPlainText } from '../importer/extractors';
+import { applyImportedDraft, collectAllProposedEntryIds } from '../importer/merge';
 import { parseExtractedDocument } from '../importer/parser';
 import { createExampleDraft } from '../model/example';
 import { runLinkReadabilityChecker } from '../model/linkChecker';
@@ -25,7 +26,8 @@ import {
   isUnsafeUrlScheme,
 } from '../model/links';
 import { normalizeCV } from '../model/normalize';
-import { migrateDraft } from '../model/storage';
+import { buildShortenSuggestions, estimateOverflowLines } from '../model/shortenAdvice';
+import { createEmptyDraft, loadSavedDraft, migrateDraft, saveDraftToStorage } from '../model/storage';
 import type { CVDraft, CVLink } from '../model/types';
 import { validateDraft } from '../model/validation';
 
@@ -563,5 +565,146 @@ describe('ATS-Friendly Multi-Link Management System', () => {
 
     await user.click(screen.getByRole('button', { name: /^Undo$/i }));
     expect(currentLinks).toHaveLength(1);
+  });
+
+  it('preserves 2 publications, shortens header URLs, and measures 1-page overflow on a realistic full student CV', async () => {
+    const realisticPastedCv = [
+      'Karim Mansour',
+      'AI/ML Engineer',
+      'Cairo, Egypt | +20 100 555 0199 | karim.mansour@example.com',
+      'https://www.linkedin.com/in/karim-mansour-ai/ | https://github.com/KarimMansourAI | https://www.karim-mansour.dev/',
+      '',
+      'PROFILE',
+      'Final-year AI and Data Science student at Elsewedy University of Technology seeking an AI/ML Engineer role. Skilled in Python and PyTorch. First author of an ICAAD 2026 study on DistilBERT INT8 quantization delivering 5.04× CPU throughput at batch size 1.',
+      '',
+      'EDUCATION',
+      'B.Tech. in Artificial Intelligence and Data Science Expected Jun 2027',
+      'Elsewedy University of Technology (SUTech), Egypt | CGPA 4.00/4.30',
+      '\uF0B7 Coursework: Machine Learning, Algorithms for Data Science, Data Structures, Probability and Statistics',
+      'HKUST (Guangzhou) Summer School, China Jun – Aug 2026',
+      '\uF0B7 Completed Machine Learning Systems and Theories in Data Science during a seven-week program.',
+      '',
+      'EXPERIENCE',
+      'Freelance Data Science, AI and Automation Engineer | Remote Feb 2025 – Present',
+      '\uF0B7 Built predictive models in Python and automated trade execution based on entry and exit signals.',
+      '\uF0B7 Earned a 5-star rating across 30+ orders from 15 clients, including 6 repeat clients.',
+      'Data Science Trainee | Digital Egypt Pioneers Initiative (MCIT and IBM) Oct 2024 – May 2025',
+      '\uF0B7 Used Python and SQL to prepare data for classification, regression and time-series forecasting.',
+      'Point-of-Sale Installation Intern | Advanced Computer Technology (ACT) Jul – Aug 2024',
+      '\uF0B7 Installed Oracle point-of-sale systems with a team and resolved hardware and software issues.',
+      '',
+      'PROJECTS',
+      'CloudPilot | AWS Deployment Planning Graduation project, ongoing',
+      '\uF0B7 Used LangGraph to check code and infrastructure files before sending unresolved decisions to an LLM.',
+      '\uF0B7 Cut LLM calls from 296 to 36 (87.8%) while matching the baseline micro-F1 of 0.9796 across 180 cases.',
+      'Enterprise Policy Assistant | Arabic and English 2026',
+      '\uF0B7 Built a three-agent workflow with Groq and PostgreSQL to verify citations and route tickets for approval.',
+      '\uF0B7 Compared retrieval methods on 50 queries and raised Hit@5 from 58% to 74%.',
+      'EuroSAT Land-Cover Classification | PyTorch and scikit-learn 2026',
+      '\uF0B7 Test macro-F1 reached 0.9613 with DINOv2 versus 0.7467 with handcrafted features.',
+      '\uF0B7 Reviewed 61 disagreements on 1,575 test images and matched scikit-learn predictions in NumPy.',
+      '',
+      'PUBLICATIONS',
+      '\uF0B7 K. Mansour et al. Dynamic INT8 quantization for DistilBERT across batch sizes. ICAAD 2026, pp. 158–162. https://aclanthology.org/2026.icaad.158/',
+      'On a 96-core CPU, INT8 delivered 5.04× the throughput of FP32 at batch size 1 and 0.86× at batch size 64.',
+      '\uF0B7 M. Francies, K. Mansour et al. REGLAT for dialectal Arabic translation errors. ArabicNLP 2026, pp. 842–847. https://aclanthology.org/2026.arabicnlp.842/',
+      'Used two model ensembles to locate and classify errors in dialectal Arabic machine translations.',
+      '',
+      'CERTIFICATES AND AWARDS',
+      '\uF0B7 IBM RAG and Agentic AI Specialization, Coursera | Dec 2026',
+      '\uF0B7 Deep Learning Specialization, DeepLearning.AI | Dec 2026',
+      '\uF0B7 Machine Learning Specialization, Stanford Online | Dec 2026',
+      '\uF0B7 Natural Language Processing Specialization, Coursera | Dec 2026',
+      '\uF0B7 HKUST Summer School Scholarship, SUTech | One of two selected from 1,000+ students, 2026',
+      '\uF0B7 Dean’s List (Top Achiever), SUTech | Apr 2026',
+      '\uF0B7 Full Merit Scholarship, SUTech | Four years of full tuition, Oct 2023',
+      '\uF0B7 Top Achiever, Digital Egypt Pioneers Initiative | Data Science track, 2025',
+      '',
+      'SKILLS',
+      'Technical: Python, SQL, PyTorch, scikit-learn, pandas, NumPy, Transformers, NLP, RAG, LangGraph, PostgreSQL, FastAPI, Git, Linux',
+      'Languages: Arabic (native), English (CEFR C1)',
+      'Personal: Analytical thinking, problem-solving, teamwork',
+    ].join('\n');
+
+    // 1. Import & apply
+    const parsed = parseExtractedDocument(extractFromPlainText(realisticPastedCv, 'paste'));
+    expect(parsed.proposed.publications).toHaveLength(2);
+    expect(parsed.proposed.publications?.[0].authors).toContain('K. Mansour');
+    expect(parsed.proposed.publications?.[0].title).toContain('Dynamic INT8 quantization');
+    expect(parsed.proposed.publications?.[0].description).toContain('96-core CPU');
+    expect(parsed.proposed.publications?.[1].authors).toContain('M. Francies');
+    expect(parsed.proposed.publications?.[1].description).toContain('two model ensembles');
+
+    const applied = applyImportedDraft(
+      createEmptyDraft(),
+      parsed.proposed,
+      new Set(collectAllProposedEntryIds(parsed.proposed)),
+      'replace',
+    );
+    applied.cvMode = 'cads';
+    applied.targetPageLimit = 1;
+
+    // 2. Persist & reload via storage
+    saveDraftToStorage(applied);
+    const reloaded = loadSavedDraft();
+    expect(reloaded.status).toBe('loaded');
+    expect(reloaded.draft.publications).toHaveLength(2);
+
+    // 3. Normalize & export in all 4 formats
+    const cv = normalizeCV(reloaded.draft);
+    expect(cv.publications).toHaveLength(2);
+    expect(cv.sectionOrder.indexOf('publications')).toBeGreaterThan(
+      cv.sectionOrder.indexOf('projects'),
+    );
+    expect(cv.sectionOrder.indexOf('publications')).toBeLessThan(
+      cv.sectionOrder.indexOf('certificates'),
+    );
+
+    const txt = generatePlainText(cv);
+    const md = generateMarkdown(cv);
+    const docxBytes = await generateDocxBytes(cv);
+    const pdfRes = await generatePdf(cv, fonts);
+
+    // Shortened header URLs (no https://, no www., no redundant platform prefix, no trailing slash)
+    expect(txt).toContain('linkedin.com/in/karim-mansour-ai | github.com/KarimMansourAI | karim-mansour.dev');
+    expect(txt).not.toContain('LinkedIn: https://');
+    expect(txt).toContain('PUBLICATIONS');
+    expect(txt).toContain('Dynamic INT8 quantization');
+    expect(txt).toContain('REGLAT for dialectal Arabic translation errors');
+
+    // PDF clickable URIs + extracted text
+    const pdfUris = await extractPdfUriAnnotations(pdfRes.bytes);
+    expect(pdfUris).toContain('https://www.linkedin.com/in/karim-mansour-ai/');
+    expect(pdfUris).toContain('https://github.com/KarimMansourAI');
+    expect(pdfUris).toContain('https://www.karim-mansour.dev/');
+    expect(pdfUris).toContain('https://aclanthology.org/2026.icaad.158/');
+    expect(pdfUris).toContain('https://aclanthology.org/2026.arabicnlp.842/');
+
+    const pdfText = extractPdfTextWithPdftotext(pdfRes.bytes);
+    expect(pdfText).toContain('PUBLICATIONS');
+    expect(pdfText).toContain('Dynamic INT8 quantization');
+    expect(pdfText).toContain('REGLAT for dialectal Arabic translation errors');
+
+    // DOCX native hyperlinks
+    const zip = await JSZip.loadAsync(docxBytes);
+    const relsXml = await zip.file('word/_rels/document.xml.rels')!.async('string');
+    expect(relsXml).toContain('https://www.linkedin.com/in/karim-mansour-ai/');
+    expect(relsXml).toContain('https://aclanthology.org/2026.icaad.158/');
+    expect(relsXml).toContain('https://aclanthology.org/2026.arabicnlp.842/');
+
+    // One-page overflow checker works accurately if > 1 page
+    if (pdfRes.pageCount > 1) {
+      const linesOver = estimateOverflowLines(pdfRes.layoutItems, 1);
+      expect(linesOver).toBeGreaterThan(0);
+      const tips = buildShortenSuggestions(reloaded.draft, cv, pdfRes.layoutItems, pdfRes.pageCount, 1);
+      expect(tips.length).toBeGreaterThan(0);
+    }
+
+    // Write verified sample files
+    mkdirSync(SAMPLES_DIR, { recursive: true });
+    writeFileSync(join(SAMPLES_DIR, 'Sample_Full_Publications_CV.pdf'), pdfRes.bytes);
+    writeFileSync(join(SAMPLES_DIR, 'Sample_Full_Publications_CV.docx'), docxBytes);
+    writeFileSync(join(SAMPLES_DIR, 'Sample_Full_Publications_CV.txt'), txt, 'utf8');
+    writeFileSync(join(SAMPLES_DIR, 'Sample_Full_Publications_CV.md'), md, 'utf8');
   });
 });

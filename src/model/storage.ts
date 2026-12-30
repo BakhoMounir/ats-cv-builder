@@ -16,6 +16,7 @@ import {
   type LanguageEntry,
   type PersonalSkillEntry,
   type ProjectEntry,
+  type PublicationEntry,
 } from './types';
 
 export const STORAGE_KEY = 'ats-cv-builder:draft:v1';
@@ -82,6 +83,20 @@ export function createEmptyProject(): ProjectEntry {
     individualResponsibility: '',
     results: '',
     bullets: [''],
+  };
+}
+
+export function createEmptyPublication(): PublicationEntry {
+  return {
+    id: createEntryId('pub'),
+    authors: '',
+    title: '',
+    venue: '',
+    date: '',
+    description: '',
+    visible: true,
+    links: [],
+    linkLayout: 'auto',
   };
 }
 
@@ -195,7 +210,10 @@ export function createEmptyDraft(): CVDraft {
     experience: [],
     noProjectsYet: false,
     projects: [],
+    publications: [],
+    publicationLinks: [],
     noCertificatesYet: false,
+    targetPageLimit: 1,
     certificates: [],
     skills: {
       technical: [],
@@ -236,6 +254,7 @@ export function isDraftPopulated(draft: CVDraft): boolean {
   if (draft.education.length > 0) return true;
   if (draft.noExperienceYet || draft.experience.length > 0) return true;
   if (draft.projects.length > 0) return true;
+  if ((draft.publications ?? []).length > 0) return true;
   if (draft.noCertificatesYet || draft.certificates.length > 0) return true;
   if (draft.skills.technical.some((s) => s.trim().length > 0)) return true;
   if (
@@ -392,7 +411,17 @@ export function migrateDraft(parsed: CVDraft): CVDraft {
       : hasLegacyCustomOnlyContent
         ? 'custom'
         : 'cads',
+    targetPageLimit: parsed.targetPageLimit === 2 ? 2 : 1,
     noProjectsYet: Boolean(parsed.noProjectsYet),
+    publications: Array.isArray(parsed.publications)
+      ? parsed.publications.map((pub) => ({
+          visible: true,
+          links: [],
+          linkLayout: 'auto',
+          ...pub,
+        }))
+      : [],
+    publicationLinks: Array.isArray(parsed.publicationLinks) ? parsed.publicationLinks : [],
     customFilenameStem: typeof parsed.customFilenameStem === 'string' ? parsed.customFilenameStem : '',
     jobDescription: typeof parsed.jobDescription === 'string' ? parsed.jobDescription : '',
     typography: parsed.typography
