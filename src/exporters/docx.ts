@@ -36,7 +36,7 @@ interface DocxPalette {
 
 function resolveDocxPalette(cv: NormalizedCV): DocxPalette {
   const isCads = cv.cvMode === 'cads';
-  const bodyPt = Math.max(10.5, Math.min(12, cv.typography?.bodyFontSizePt ?? 11));
+  const bodyPt = Math.max(10, Math.min(12, cv.typography?.bodyFontSizePt ?? 11));
   const marginMm = isCads ? 15 : 15;
   return {
     fontFamily: cv.typography?.fontFamily ?? (isCads ? 'Arial' : 'Calibri'),
@@ -86,17 +86,22 @@ function makeEntryHeader(
   orgPart: string,
   datePart: string,
   p: DocxPalette,
+  titleUrl?: string,
 ): Paragraph {
-  const children: TextRun[] = [];
+  const children: Array<TextRun | ExternalHyperlink> = [];
   if (titlePart) {
+    const titleRun = new TextRun({
+      text: titlePart,
+      bold: true,
+      font: p.fontFamily,
+      size: p.bodyHalfPt,
+      color: titleUrl ? p.link : p.headingInk,
+      ...(titleUrl ? { underline: {} } : {}),
+    });
     children.push(
-      new TextRun({
-        text: titlePart,
-        bold: true,
-        font: p.fontFamily,
-        size: p.bodyHalfPt,
-        color: p.headingInk,
-      }),
+      titleUrl
+        ? new ExternalHyperlink({ link: titleUrl, children: [titleRun] })
+        : titleRun,
     );
   }
   if (titlePart && orgPart) {
@@ -352,9 +357,17 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (cv.education.length > 0) {
         children.push(makeSectionHeading('Education', p));
         cv.education.forEach((edu) => {
-          children.push(makeEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel, p));
-          if (edu.gpaText) {
-            children.push(makeBodyParagraph(edu.gpaText, p));
+          if (edu.degreeName) {
+            children.push(makeEntryHeader(edu.degreeName, '', edu.dateLabel, p));
+            const subLine = [edu.universityName, edu.gpaText].filter(Boolean).join(' | ');
+            if (subLine) {
+              children.push(makeBodyParagraph(subLine, p));
+            }
+          } else {
+            children.push(makeEntryHeader(edu.universityName, '', edu.dateLabel, p));
+            if (edu.gpaText) {
+              children.push(makeBodyParagraph(edu.gpaText, p));
+            }
           }
           if (edu.relevantCoursework) {
             children.push(makeLabeledParagraph('Relevant Coursework', edu.relevantCoursework, p));
@@ -384,11 +397,13 @@ export function buildDocxDocument(cv: NormalizedCV): Document {
       if (cv.projects.length > 0) {
         children.push(makeSectionHeading('Projects', p));
         cv.projects.forEach((proj) => {
-          children.push(makeEntryHeader(proj.titleLine, '', proj.dateLabel, p));
+          children.push(
+            makeEntryHeader(proj.titleLine, '', proj.dateLabel, p, isCads ? (proj.url ?? undefined) : undefined),
+          );
           if (proj.technologies) {
             children.push(makeLabeledParagraph('Technologies', proj.technologies, p));
           }
-          if (proj.url) {
+          if (!isCads && proj.url) {
             children.push(makeLinkParagraph('Link', proj.url, p));
           }
           if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {

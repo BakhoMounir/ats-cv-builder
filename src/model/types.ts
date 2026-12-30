@@ -57,7 +57,7 @@ export type LanguageProficiency =
   | 'CEFR A1';
 
 export interface DocumentTypography {
-  bodyFontSizePt: 10.5 | 11 | 11.5 | 12;
+  bodyFontSizePt: 10 | 10.5 | 11 | 11.5 | 12;
   fontFamily: 'Arial' | 'Calibri';
 }
 

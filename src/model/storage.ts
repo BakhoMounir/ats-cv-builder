@@ -341,9 +341,9 @@ export function migrateDraft(parsed: CVDraft): CVDraft {
     jobDescription: typeof parsed.jobDescription === 'string' ? parsed.jobDescription : '',
     typography: parsed.typography
       ? {
-          bodyFontSizePt: ([10.5, 11, 11.5, 12].includes(parsed.typography.bodyFontSizePt)
+          bodyFontSizePt: ([10, 10.5, 11, 11.5, 12].includes(parsed.typography.bodyFontSizePt)
             ? parsed.typography.bodyFontSizePt
-            : 11) as 10.5 | 11 | 11.5 | 12,
+            : 11) as 10 | 10.5 | 11 | 11.5 | 12,
           fontFamily: parsed.typography.fontFamily === 'Calibri' ? 'Calibri' : 'Arial',
         }
       : { bodyFontSizePt: 11, fontFamily: 'Arial' },

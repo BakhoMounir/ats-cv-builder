@@ -764,11 +764,12 @@ export function App() {
                     ...prev,
                     typography: {
                       fontFamily: prev.typography?.fontFamily ?? 'Arial',
-                      bodyFontSizePt: Number(e.target.value) as 10.5 | 11 | 11.5 | 12,
+                      bodyFontSizePt: Number(e.target.value) as 10 | 10.5 | 11 | 11.5 | 12,
                     },
                   }))
                 }
               >
+                <option value="10">Body: 10 pt (Compact 1-page)</option>
                 <option value="10.5">Body: 10.5 pt</option>
                 <option value="11">Body: 11 pt (CADS default)</option>
                 <option value="11.5">Body: 11.5 pt</option>

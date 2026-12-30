@@ -42,10 +42,16 @@ export function generatePlainText(cv: NormalizedCV): string {
         lines.push('EDUCATION');
         cv.education.forEach((edu, idx) => {
           if (idx > 0) lines.push('');
-          const left = [edu.degreeName, edu.universityName].filter(Boolean).join(' — ');
-          const header = [left, edu.dateLabel].filter(Boolean).join(' | ');
-          if (header) lines.push(header);
-          if (edu.gpaText) lines.push(edu.gpaText);
+          if (edu.degreeName) {
+            const header = [edu.degreeName, edu.dateLabel].filter(Boolean).join(' | ');
+            if (header) lines.push(header);
+            const subLine = [edu.universityName, edu.gpaText].filter(Boolean).join(' | ');
+            if (subLine) lines.push(subLine);
+          } else {
+            const header = [edu.universityName, edu.dateLabel].filter(Boolean).join(' | ');
+            if (header) lines.push(header);
+            if (edu.gpaText) lines.push(edu.gpaText);
+          }
           if (edu.relevantCoursework) {
             lines.push(`Relevant Coursework: ${edu.relevantCoursework}`);
           }
@@ -85,7 +91,7 @@ export function generatePlainText(cv: NormalizedCV): string {
           if (proj.technologies) {
             lines.push(`Technologies: ${proj.technologies}`);
           }
-          if (proj.url) {
+          if (!isCads && proj.url) {
             lines.push(`Link: ${proj.url}`);
           }
           if (proj.portfolioUrl && proj.portfolioUrl !== proj.url) {

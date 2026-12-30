@@ -269,17 +269,23 @@ export function CvPreview({
                     className="cv-entry-header cv-jump-target"
                   >
                     <span className="cv-entry-left">
-                      <strong>{edu.degreeName}</strong>
-                      {edu.degreeName && edu.universityName ? ' — ' : ''}
-                      <span>{edu.universityName}</span>
+                      <strong>{edu.degreeName || edu.universityName}</strong>
                     </span>
                     {edu.dateLabel && <span className="cv-entry-date">{edu.dateLabel}</span>}
                   </div>
-                  {edu.gpaText && (
+                  {(edu.degreeName ? edu.universityName || edu.gpaText : edu.gpaText) && (
                     <p className="cv-detail-line">
-                      <span {...jumpProps(`education-${idx}-gpaEarned`, 'GPA')}>
-                        {edu.gpaText}
-                      </span>
+                      {edu.degreeName && edu.universityName && (
+                        <span {...jumpProps(`education-${idx}-universityName`, 'University')}>
+                          {edu.universityName}
+                        </span>
+                      )}
+                      {edu.degreeName && edu.universityName && edu.gpaText && ' | '}
+                      {edu.gpaText && (
+                        <span {...jumpProps(`education-${idx}-gpaEarned`, 'GPA')}>
+                          {edu.gpaText}
+                        </span>
+                      )}
                     </p>
                   )}
                 </>
@@ -416,7 +422,13 @@ export function CvPreview({
                     className="cv-entry-header cv-jump-target"
                   >
                     <span className="cv-entry-left">
-                      <strong>{proj.titleLine}</strong>
+                      {isCads && proj.url ? (
+                        <a href={proj.url} tabIndex={-1}>
+                          <strong>{proj.titleLine}</strong>
+                        </a>
+                      ) : (
+                        <strong>{proj.titleLine}</strong>
+                      )}
                     </span>
                     {proj.dateLabel && <span className="cv-entry-date">{proj.dateLabel}</span>}
                   </div>
@@ -427,7 +439,7 @@ export function CvPreview({
                       </span>
                     </p>
                   )}
-                  {proj.url && (
+                  {!isCads && proj.url && (
                     <p className="cv-detail-line">
                       <span {...jumpProps(`project-${idx}-url`, 'Project URL')}>
                         Link:{' '}

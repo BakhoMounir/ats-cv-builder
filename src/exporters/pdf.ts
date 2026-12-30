@@ -309,7 +309,7 @@ export async function generatePdf(
   const marginBottom = isCads ? 34 : MARGIN_BOTTOM;
   const contentWidth = PAGE_WIDTH - marginX * 2;
   const bodySize = isCads
-    ? Math.max(10.5, Math.min(12, cv.typography?.bodyFontSizePt ?? 11))
+    ? Math.max(10, Math.min(12, cv.typography?.bodyFontSizePt ?? 11))
     : BODY_SIZE;
   const lineHeightBody = isCads ? Number((bodySize * 1.15).toFixed(2)) : LINE_HEIGHT_BODY;
   const headingSize = isCads ? Number((bodySize + 0.25).toFixed(2)) : HEADING_SIZE;
@@ -501,6 +501,7 @@ export async function generatePdf(
     orgPart: string,
     datePart: string,
     minFollowHeight = lineHeightBody,
+    titleUrl?: string,
   ): number => {
     ensureSpace(lineHeightBody + minFollowHeight + 4);
     const headerStartPage = currentPageNumber;
@@ -517,7 +518,16 @@ export async function generatePdf(
     if (totalW <= contentWidth) {
       let x = marginX;
       if (titlePart) {
-        page.drawText(titlePart, { x, y, size: bodySize, font: bold, color: headingInk });
+        page.drawText(titlePart, {
+          x,
+          y,
+          size: bodySize,
+          font: bold,
+          color: titleUrl ? linkInk : headingInk,
+        });
+        if (titleUrl) {
+          addUriAnnotation(doc, page, x, y, titleW, bodySize, titleUrl);
+        }
         x += titleW;
       }
       if (sepOrg) {
@@ -541,12 +551,34 @@ export async function generatePdf(
 
     const combinedLeft = [titlePart, orgPart].filter(Boolean).join(' — ');
     const leftLines = wrapText(combinedLeft, bold, bodySize, contentWidth);
-    for (const line of leftLines) {
+    let dateDrawnInline = false;
+    leftLines.forEach((line, idx) => {
       ensureSpace(lineHeightBody);
-      page.drawText(line, { x: marginX, y, size: bodySize, font: bold, color: headingInk });
+      const isLast = idx === leftLines.length - 1;
+      const lineW = bold.widthOfTextAtSize(line, bodySize);
+      page.drawText(line, {
+        x: marginX,
+        y,
+        size: bodySize,
+        font: bold,
+        color: titleUrl ? linkInk : headingInk,
+      });
+      if (titleUrl) {
+        addUriAnnotation(doc, page, marginX, y, lineW, bodySize, titleUrl);
+      }
+      if (isLast && datePart && lineW + sepDateW + dateW <= contentWidth) {
+        page.drawText(`${sepDate}${datePart}`, {
+          x: marginX + lineW,
+          y,
+          size: bodySize,
+          font: regular,
+          color: mutedInk,
+        });
+        dateDrawnInline = true;
+      }
       y -= lineHeightBody;
-    }
-    if (datePart) {
+    });
+    if (datePart && !dateDrawnInline) {
       const dateLines = wrapText(datePart, regular, bodySize, contentWidth);
       for (const line of dateLines) {
         ensureSpace(lineHeightBody);
@@ -755,11 +787,21 @@ export async function generatePdf(
     drawSectionHeading('Education');
     cv.education.forEach((edu, idx) => {
       if (idx > 0) y -= entryGap;
-      const entryStartPage = drawEntryHeader(edu.degreeName, edu.universityName, edu.dateLabel);
+      let entryStartPage: number;
       let totalLines = 1;
-      if (edu.gpaText) {
-        const m = drawParagraph(edu.gpaText);
-        totalLines += m.lineCount;
+      if (edu.degreeName) {
+        entryStartPage = drawEntryHeader(edu.degreeName, '', edu.dateLabel);
+        const subLine = [edu.universityName, edu.gpaText].filter(Boolean).join(' | ');
+        if (subLine) {
+          const m = drawParagraph(subLine);
+          totalLines += m.lineCount;
+        }
+      } else {
+        entryStartPage = drawEntryHeader(edu.universityName, '', edu.dateLabel);
+        if (edu.gpaText) {
+          const m = drawParagraph(edu.gpaText);
+          totalLines += m.lineCount;
+        }
       }
       if (edu.relevantCoursework) {
         const m = drawLabeledLine('Relevant Coursework', edu.relevantCoursework);
@@ -859,13 +901,19 @@ export async function generatePdf(
     drawSectionHeading('Projects');
     cv.projects.forEach((proj, idx) => {
       if (idx > 0) y -= entryGap;
-      const entryStartPage = drawEntryHeader(proj.titleLine, '', proj.dateLabel);
+      const entryStartPage = drawEntryHeader(
+        proj.titleLine,
+        '',
+        proj.dateLabel,
+        lineHeightBody,
+        isCads ? (proj.url ?? undefined) : undefined,
+      );
       let totalLines = 1;
       if (proj.technologies) {
         const m = drawLabeledLine('Technologies', proj.technologies);
         totalLines += m.lineCount;
       }
-      if (proj.url) {
+      if (!isCads && proj.url) {
         drawLinkLine('Link', proj.url, proj.url);
         totalLines += 1;
       }
